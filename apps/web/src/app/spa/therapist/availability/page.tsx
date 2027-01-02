@@ -6,6 +6,16 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { DAY_NAMES, formatDateShort } from '@/components/spa/therapist/therapist-ui';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const AVAILABILITY_CACHE_KEY = 'spa_therapist_availability';
+
+type AvailabilityCachePayload = {
+  workingHours: WorkingHour[];
+  leaves: LeaveRow[];
+};
 
 type WorkingHour = { id: string; dayOfWeek: number; startTime: string; endTime: string; isWorking: boolean };
 type LeaveRow = { id: string; leaveType: string; startsAt: string; endsAt: string; reason: string | null; status: string; createdAt: string };
@@ -21,21 +31,36 @@ export default function SpaTherapistAvailabilityPage() {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const loadAvailability = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && hours.length === 0 && leaves.length === 0);
+
+  const loadAvailability = useCallback(async (silent = false) => {
+    const cached = !silent ? getSpaViewCache<AvailabilityCachePayload>(AVAILABILITY_CACHE_KEY) : null;
+    if (cached) {
+      setHours(cached.workingHours);
+      setLeaves(cached.leaves);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapist/availability', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Unable to load availability.');
-      else {
-        setHours(body.workingHours || []);
-        setLeaves(body.leaves || []);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Unable to load availability.');
+      } else {
+        const next: AvailabilityCachePayload = {
+          workingHours: body.workingHours || [],
+          leaves: body.leaves || [],
+        };
+        setHours(next.workingHours);
+        setLeaves(next.leaves);
+        setSpaViewCache(AVAILABILITY_CACHE_KEY, next);
       }
     } catch {
-      setError('Network error while loading availability.');
+      if (!silent && !cached) setError('Network error while loading availability.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -68,7 +93,7 @@ export default function SpaTherapistAvailabilityPage() {
         setStartsAt('');
         setEndsAt('');
         setReason('');
-        await loadAvailability();
+        await loadAvailability(true);
       }
     } catch {
       toast.error('Network error while submitting request.');
@@ -109,8 +134,10 @@ export default function SpaTherapistAvailabilityPage() {
         <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
           <Clock className="h-4 w-4 text-emerald-300" /> Assigned Working Hours
         </h2>
-        {loading ? (
-          <div className="mt-3 h-20 animate-pulse rounded-xl bg-white/[0.03]" />
+        {loading && hours.length === 0 ? (
+          <div className="mt-3">
+            <SpaContentSkeleton variant="cards" rows={3} />
+          </div>
         ) : hours.length === 0 ? (
           <p className="mt-3 text-xs text-slate-400">No weekly roster has been configured for your profile yet.</p>
         ) : (

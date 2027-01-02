@@ -10,6 +10,9 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type ClientDetail = {
   clientKey: string;
@@ -49,21 +52,35 @@ export default function SpaTherapistClientProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadClient = useCallback(async () => {
+  useSpaPageLoading(loading && !client);
+
+  const loadClient = useCallback(async (silent = false) => {
     if (!clientKey) return;
-    setLoading(true);
+    const cacheKey = `spa_therapist_client_${clientKey}`;
+    const cached = !silent ? getSpaViewCache<ClientDetail>(cacheKey) : null;
+    if (cached) {
+      setClient(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch(`/api/v1/spa/therapist/clients/${encodeURIComponent(clientKey)}`, {
         cache: 'no-store',
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Client profile unavailable.');
-      else setClient(body.client as ClientDetail);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Client profile unavailable.');
+      } else {
+        const next = body.client as ClientDetail;
+        setClient(next);
+        setSpaViewCache(cacheKey, next);
+      }
     } catch {
-      setError('Network error while loading client profile.');
+      if (!silent && !cached) setError('Network error while loading client profile.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, [clientKey]);
 
@@ -71,8 +88,12 @@ export default function SpaTherapistClientProfilePage() {
     void loadClient();
   }, [loadClient]);
 
-  if (loading) {
-    return <div className="mx-auto max-w-5xl h-64 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1624]" />;
+  if (loading && !client) {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <SpaContentSkeleton variant="dashboard" />
+      </div>
+    );
   }
 
   if (error || !client) {

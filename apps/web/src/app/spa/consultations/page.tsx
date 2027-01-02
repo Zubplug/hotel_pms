@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { useSpaShellRoutes } from '@/lib/spa/useSpaShellRoutes';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   Calendar,
   CheckCircle2,
@@ -123,8 +126,19 @@ export default function SpaConsultationsPage() {
 
   const loadAll = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
-      else setRefreshing(true);
+      const cacheKey = `spa_consultations:${channelFilter}`;
+      const cached = getSpaViewCache<{ rooms: RoomRow[]; requests: RequestRow[]; isStaffManager: boolean }>(cacheKey);
+      if (cached && !silent) {
+        setRooms(cached.rooms);
+        setRequests(cached.requests);
+        setIsStaffManager(cached.isStaffManager);
+        setLoading(false);
+        setRefreshing(true);
+      } else if (!silent) {
+        setLoading(true);
+      } else {
+        setRefreshing(true);
+      }
       try {
         if (isDesktopMode) {
           const snapRes = await provider.spa.getSnapshot({});
@@ -200,9 +214,11 @@ export default function SpaConsultationsPage() {
             });
           }
 
+          const desktopReqs = Array.isArray(snap.consultationRequests) ? snap.consultationRequests : [];
           setRooms(mappedRooms);
-          setRequests(Array.isArray(snap.consultationRequests) ? snap.consultationRequests : []);
+          setRequests(desktopReqs);
           setIsStaffManager(true);
+          setSpaViewCache(cacheKey, { rooms: mappedRooms, requests: desktopReqs, isStaffManager: true });
           return;
         }
 
@@ -211,20 +227,22 @@ export default function SpaConsultationsPage() {
         const rRes = await provider.spa.mutateSetup(`consultations${qs.toString() ? `?${qs.toString()}` : ''}`, 'GET');
         if (rRes.error) throw new Error(rRes.error);
         const rJson = rRes.data || {};
-        setRooms(rJson.rooms || []);
+        const nextRooms = (rJson.rooms || []) as RoomRow[];
+        setRooms(nextRooms);
         const manager = Boolean(rJson.isStaffManager);
         setIsStaffManager(manager);
 
+        let nextReqs: RequestRow[] = [];
         if (manager) {
           const reqRes = await provider.spa.mutateSetup('consultations/requests', 'GET');
           if (!reqRes.error && reqRes.data) {
-            setRequests(reqRes.data.requests || []);
+            nextReqs = (reqRes.data.requests || []) as RequestRow[];
           }
-        } else {
-          setRequests([]);
         }
+        setRequests(nextReqs);
+        setSpaViewCache(cacheKey, { rooms: nextRooms, requests: nextReqs, isStaffManager: manager });
       } catch (e: any) {
-        if (!silent) toast.error(e?.message || 'Failed to load consultations');
+        if (!silent && !cached) toast.error(e?.message || 'Failed to load consultations');
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -232,6 +250,8 @@ export default function SpaConsultationsPage() {
     },
     [provider, isDesktopMode, channelFilter],
   );
+
+  useSpaPageLoading(loading && rooms.length === 0 && requests.length === 0);
 
   useEffect(() => {
     void loadAll(false);
@@ -499,12 +519,8 @@ export default function SpaConsultationsPage() {
       </div>
 
       {/* Content */}
-      {loading ? (
-        <div className="grid gap-3 animate-pulse">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-24 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          ))}
-        </div>
+      {loading && rooms.length === 0 && requests.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={4} />
       ) : tab === 'requests' ? (
         buckets.requests.length === 0 ? (
           <SpaEmptyState

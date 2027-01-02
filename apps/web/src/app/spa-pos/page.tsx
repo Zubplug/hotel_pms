@@ -40,6 +40,9 @@ import type {
   RecentOrderRow,
   UnpaidAppointmentRow,
 } from '@/components/spa/pos/types';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 function readHeldCartsCount(locationId: string): number {
   if (typeof window === 'undefined') return 0;
@@ -80,32 +83,74 @@ function SpaPosCashierDashboardView() {
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [checkoutSearch, setCheckoutSearch] = useState('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+
+  const loadData = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_pos_dashboard';
+    type DashboardCache = {
+      locationId: string;
+      locationName: string;
+      property: PosPropertyInfo | null;
+      appointments: UnpaidAppointmentRow[];
+      recentOrders: RecentOrderRow[];
+      activeShift: ActiveShiftInfo | null;
+    };
+    const cached = !silent ? getSpaViewCache<DashboardCache>(cacheKey) : null;
+    if (cached) {
+      setLocationId(cached.locationId);
+      setLocationName(cached.locationName);
+      setProperty(cached.property);
+      setAppointments(cached.appointments);
+      setRecentOrders(cached.recentOrders);
+      setActiveShift(cached.activeShift);
+      setHeldCount(readHeldCartsCount(cached.locationId));
+      setHasLoaded(true);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const [wsRes, shiftRes] = await Promise.all([
         provider.spa.getPosWorkspace({}),
         provider.spa.getShiftOverview({}).catch(() => ({ data: null, error: null })),
       ]);
       if (wsRes.error) {
-        toast.error(wsRes.error);
+        if (!silent && !cached) toast.error(wsRes.error);
+        return;
       }
       const ws = wsRes.data ?? {};
       const locId = ws.location?.id || '';
-      setLocationId(locId);
-      setLocationName(ws.location?.name || 'Spa Terminal');
-      setProperty(ws.property ?? null);
-      setAppointments(Array.isArray(ws.appointments) ? ws.appointments : []);
-      setRecentOrders(Array.isArray(ws.recentOrders) ? ws.recentOrders : []);
-      setHeldCount(readHeldCartsCount(locId));
+      const locName = ws.location?.name || 'Spa Terminal';
+      const prop = ws.property ?? null;
+      const appts = Array.isArray(ws.appointments) ? ws.appointments : [];
+      const orders = Array.isArray(ws.recentOrders) ? ws.recentOrders : [];
+      const nextShift =
+        shiftRes?.data && !shiftRes.error ? (shiftRes.data.activeShift ?? null) : null;
 
+      setLocationId(locId);
+      setLocationName(locName);
+      setProperty(prop);
+      setAppointments(appts);
+      setRecentOrders(orders);
+      setHeldCount(readHeldCartsCount(locId));
       if (shiftRes?.data && !shiftRes.error) {
-        setActiveShift(shiftRes.data.activeShift ?? null);
+        setActiveShift(nextShift);
       }
+      setHasLoaded(true);
+      setSpaViewCache<DashboardCache>(cacheKey, {
+        locationId: locId,
+        locationName: locName,
+        property: prop,
+        appointments: appts,
+        recentOrders: orders,
+        activeShift: shiftRes?.data && !shiftRes.error ? nextShift : (cached?.activeShift ?? null),
+      });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [provider.spa]);
+
+  useSpaPageLoading(loading && !hasLoaded);
 
   useEffect(() => {
     void loadData();
@@ -177,6 +222,14 @@ function SpaPosCashierDashboardView() {
   }, [appointments, checkoutSearch]);
 
   const shiftOpen = Boolean(activeShift && String(activeShift.status || '').toUpperCase() === 'OPEN');
+
+  if (loading && !hasLoaded) {
+    return (
+      <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
+        <SpaContentSkeleton variant="dashboard" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
@@ -650,7 +703,7 @@ function SpaPosCashierDashboardView() {
       <PosWalkInGuestModal
         open={walkInOpen}
         onClose={() => setWalkInOpen(false)}
-        onCreated={() => void loadData()}
+        onCreated={() => void loadData(true)}
       />
 
       <PosReceiptModal

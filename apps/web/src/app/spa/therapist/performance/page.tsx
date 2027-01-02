@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, Award, CheckCircle2, Clock, RefreshCw, Repeat, Star, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDateShort, formatDurationHuman } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const PERFORMANCE_CACHE_KEY = 'spa_therapist_performance';
 
 type PerformancePayload = {
   linked: boolean;
@@ -40,18 +45,31 @@ export default function SpaTherapistPerformancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPerformance = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && !data);
+
+  const loadPerformance = useCallback(async (silent = false) => {
+    const cached = !silent ? getSpaViewCache<PerformancePayload>(PERFORMANCE_CACHE_KEY) : null;
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapist/performance', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Unable to load performance metrics.');
-      else setData(body as PerformancePayload);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Unable to load performance metrics.');
+      } else {
+        const next = body as PerformancePayload;
+        setData(next);
+        setSpaViewCache(PERFORMANCE_CACHE_KEY, next);
+      }
     } catch {
-      setError('Network error while loading performance.');
+      if (!silent && !cached) setError('Network error while loading performance.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -59,13 +77,10 @@ export default function SpaTherapistPerformancePage() {
     void loadPerformance();
   }, [loadPerformance]);
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="mx-auto max-w-[1440px] space-y-4 animate-pulse">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="h-24 rounded-2xl bg-[#0c1624]" />)}
-        </div>
-        <div className="h-64 rounded-2xl bg-[#0c1624]" />
+      <div className="mx-auto max-w-[1440px]">
+        <SpaContentSkeleton variant="dashboard" />
       </div>
     );
   }

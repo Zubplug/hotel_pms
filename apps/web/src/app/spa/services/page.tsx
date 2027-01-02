@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import {
   Brush,
@@ -591,18 +594,30 @@ export default function SpaServicesPage() {
   const [form, setForm] = useState<ServiceFormState>(() => defaultFormForArchetype('SPA'));
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cached = getSpaViewCache<any>('spa_catalog_resources');
+    if (cached) {
+      setLocationId(cached.defaultLocationId || '');
+      setCategories(cached.categories ?? []);
+      setServices(cached.services ?? []);
+      setResources((cached.resources ?? []) as ResourceOption[]);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const res = await provider.spa.getCatalogAndResources();
     if (res.error) {
-      toast.error(res.error);
+      if (!cached) toast.error(res.error);
     } else if (res.data) {
       setLocationId(res.data.defaultLocationId || '');
       setCategories(res.data.categories ?? []);
       setServices(res.data.services ?? []);
       setResources((res.data.resources ?? []) as ResourceOption[]);
+      setSpaViewCache('spa_catalog_resources', res.data);
     }
     setLoading(false);
   }, [provider]);
+
+  useSpaPageLoading(loading && services.length === 0);
 
   useEffect(() => {
     void loadData();

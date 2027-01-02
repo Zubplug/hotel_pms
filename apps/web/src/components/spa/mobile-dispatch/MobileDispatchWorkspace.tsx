@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   ArrowLeft,
   ArrowRight,
@@ -215,6 +218,25 @@ const PAGE_META: Record<MobileDispatchMode, { title: string; subtitle: string }>
   },
 };
 
+const MOBILE_DISPATCH_CACHE_KEY = 'spa_mobile_dispatch_workspace';
+
+type MobileDispatchCache = {
+  isMobileOnly: boolean;
+  payoutMode: 'MANUAL' | 'AUTO';
+  riskControls: RiskControls;
+  currencySettings: CurrencySettings;
+  payouts: PayoutRow[];
+  commissions: CommissionRow[];
+  summary: CommissionSummary;
+  applications: ApplicationRow[];
+  availableZones: ZoneOption[];
+  photoApprovals: PhotoApprovalRow[];
+  recentSosCount: number;
+  sosAlerts: Array<Record<string, any>>;
+  eventInquiries: Array<Record<string, any>>;
+  giftCardRequests: Array<Record<string, any>>;
+};
+
 export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDispatchMode }) {
   const [tab, setTab] = useState<'applications' | 'commissions' | 'payouts' | 'photos' | 'alerts'>(
     mode === 'overview' ? 'commissions' : mode,
@@ -282,8 +304,38 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [manualModalOpen, limitsModalOpen, photoDrawerOpen, historyDrawerOpen]);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const hasData =
+    applications.length > 0 ||
+    commissions.length > 0 ||
+    payouts.length > 0 ||
+    photoApprovals.length > 0 ||
+    sosAlerts.length > 0 ||
+    eventInquiries.length > 0 ||
+    giftCardRequests.length > 0;
+  useSpaPageLoading(loading && !hasData);
+
+  const loadAll = useCallback(async (silent = false) => {
+    const cached = getSpaViewCache<MobileDispatchCache>(MOBILE_DISPATCH_CACHE_KEY);
+    if (cached && !silent) {
+      setIsMobileOnly(cached.isMobileOnly);
+      setPayoutMode(cached.payoutMode);
+      setRiskControls(cached.riskControls);
+      setCurrencySettings(cached.currencySettings);
+      setPayouts(cached.payouts);
+      setCommissions(cached.commissions);
+      setSummary(cached.summary);
+      setApplications(cached.applications);
+      setAvailableZones(cached.availableZones);
+      setPhotoApprovals(cached.photoApprovals);
+      setRecentSosCount(cached.recentSosCount);
+      setSosAlerts(cached.sosAlerts);
+      setEventInquiries(cached.eventInquiries);
+      setGiftCardRequests(cached.giftCardRequests);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
+
     try {
       const [appRes, payRes, photoRes, alertsRes] = await Promise.all([
         fetch('/api/v1/spa/applications', { cache: 'no-store' }),
@@ -291,38 +343,104 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         fetch('/api/v1/spa/mobile-dispatch/photo-approvals', { cache: 'no-store' }),
         fetch('/api/v1/spa/mobile-dispatch/alerts', { cache: 'no-store' }),
       ]);
-      let mobileFlag = true;
+
+      let nextIsMobileOnly = cached?.isMobileOnly ?? true;
+      let nextPayoutMode: 'MANUAL' | 'AUTO' = cached?.payoutMode ?? 'MANUAL';
+      let nextRiskControls: RiskControls = cached?.riskControls ?? {
+        minPayoutAmount: 5000,
+        maxAutoPayoutAmount: 250000,
+        dailyAutoPayoutCap: 1000000,
+        bankChangeCooldownHours: 24,
+      };
+      let nextCurrencySettings: CurrencySettings = cached?.currencySettings ?? {
+        enableMultiCurrency: false,
+        baseCurrency: 'NGN',
+      };
+      let nextPayouts: PayoutRow[] = cached?.payouts ?? [];
+      let nextCommissions: CommissionRow[] = cached?.commissions ?? [];
+      let nextSummary: CommissionSummary = cached?.summary ?? EMPTY_SUMMARY;
+      let nextApplications: ApplicationRow[] = cached?.applications ?? [];
+      let nextAvailableZones: ZoneOption[] = cached?.availableZones ?? [];
+      let nextPhotoApprovals: PhotoApprovalRow[] = cached?.photoApprovals ?? [];
+      let nextRecentSosCount = cached?.recentSosCount ?? 0;
+      let nextSosAlerts: Array<Record<string, any>> = cached?.sosAlerts ?? [];
+      let nextEventInquiries: Array<Record<string, any>> = cached?.eventInquiries ?? [];
+      let nextGiftCardRequests: Array<Record<string, any>> = cached?.giftCardRequests ?? [];
+
+      let anyOk = false;
+
       if (payRes.ok) {
+        anyOk = true;
         const json = await payRes.json();
-        mobileFlag = Boolean(json.isMobileOnly);
-        setIsMobileOnly(mobileFlag);
-        setPayoutMode(json.payoutMode === 'AUTO' ? 'AUTO' : 'MANUAL');
-        if (json.riskControls) setRiskControls(json.riskControls);
-        if (json.currencySettings) setCurrencySettings(json.currencySettings);
-        setPayouts(json.payouts ?? []);
-        setCommissions(json.commissions ?? []);
-        setSummary(json.summary ?? EMPTY_SUMMARY);
+        nextIsMobileOnly = Boolean(json.isMobileOnly);
+        nextPayoutMode = json.payoutMode === 'AUTO' ? 'AUTO' : 'MANUAL';
+        if (json.riskControls) nextRiskControls = json.riskControls;
+        if (json.currencySettings) nextCurrencySettings = json.currencySettings;
+        nextPayouts = json.payouts ?? [];
+        nextCommissions = json.commissions ?? [];
+        nextSummary = json.summary ?? EMPTY_SUMMARY;
+        setIsMobileOnly(nextIsMobileOnly);
+        setPayoutMode(nextPayoutMode);
+        if (json.riskControls) setRiskControls(nextRiskControls);
+        if (json.currencySettings) setCurrencySettings(nextCurrencySettings);
+        setPayouts(nextPayouts);
+        setCommissions(nextCommissions);
+        setSummary(nextSummary);
       }
       if (appRes.ok) {
+        anyOk = true;
         const json = await appRes.json();
-        setApplications(json.applications ?? []);
-        setAvailableZones(json.availableZones ?? []);
+        nextApplications = json.applications ?? [];
+        nextAvailableZones = json.availableZones ?? [];
+        setApplications(nextApplications);
+        setAvailableZones(nextAvailableZones);
         if (typeof json.isMobileOnly === 'boolean' && !payRes.ok) {
+          nextIsMobileOnly = json.isMobileOnly;
           setIsMobileOnly(json.isMobileOnly);
         }
       }
       if (photoRes.ok) {
+        anyOk = true;
         const json = await photoRes.json();
-        setPhotoApprovals(json.requests ?? []);
+        nextPhotoApprovals = json.requests ?? [];
+        setPhotoApprovals(nextPhotoApprovals);
       }
       if (alertsRes.ok) {
+        anyOk = true;
         const json = await alertsRes.json();
-        setRecentSosCount(Number(json.recentSosCount || 0));
-        setSosAlerts(json.sosAlerts ?? []);
-        setEventInquiries(json.eventInquiries ?? []);
-        setGiftCardRequests(json.giftCardRequests ?? []);
+        nextRecentSosCount = Number(json.recentSosCount || 0);
+        nextSosAlerts = json.sosAlerts ?? [];
+        nextEventInquiries = json.eventInquiries ?? [];
+        nextGiftCardRequests = json.giftCardRequests ?? [];
+        setRecentSosCount(nextRecentSosCount);
+        setSosAlerts(nextSosAlerts);
+        setEventInquiries(nextEventInquiries);
+        setGiftCardRequests(nextGiftCardRequests);
+      }
+
+      if (anyOk) {
+        setSpaViewCache<MobileDispatchCache>(MOBILE_DISPATCH_CACHE_KEY, {
+          isMobileOnly: nextIsMobileOnly,
+          payoutMode: nextPayoutMode,
+          riskControls: nextRiskControls,
+          currencySettings: nextCurrencySettings,
+          payouts: nextPayouts,
+          commissions: nextCommissions,
+          summary: nextSummary,
+          applications: nextApplications,
+          availableZones: nextAvailableZones,
+          photoApprovals: nextPhotoApprovals,
+          recentSosCount: nextRecentSosCount,
+          sosAlerts: nextSosAlerts,
+          eventInquiries: nextEventInquiries,
+          giftCardRequests: nextGiftCardRequests,
+        });
       }
       setSelectedIds([]);
+    } catch (err) {
+      if (!silent && !cached) {
+        toast.error(err instanceof Error ? err.message : 'Unable to load Mobile Spa operations');
+      }
     } finally {
       setLoading(false);
     }
@@ -415,7 +533,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         );
       }
       setExpandedAppId(null);
-      await loadAll();
+      await loadAll(true);
     } finally {
       setReviewingAppId(null);
     }
@@ -449,7 +567,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
         delete next[therapistId];
         return next;
       });
-      await loadAll();
+      await loadAll(true);
     } finally {
       setReviewingPhotoId(null);
     }
@@ -473,7 +591,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           ? `Dry run: ${json.payouts?.length ?? 0} eligible · ${json.skippedRiskControl ?? 0} held by risk controls`
           : `Initiated ${json.initiatedCount ?? 0} · Failed ${json.failedCount ?? 0} · Held ${json.skippedRiskControl ?? 0}`,
       );
-      await loadAll();
+      await loadAll(true);
     } finally {
       setRunningBatch(false);
     }
@@ -540,7 +658,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
       toast.success(
         `Checked ${json.checked ?? 0}: ${json.settledPaid ?? 0} paid, ${json.settledFailed ?? 0} failed, ${json.stillProcessing ?? 0} pending`,
       );
-      await loadAll();
+      await loadAll(true);
     } finally {
       setReconciling(false);
     }
@@ -571,7 +689,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
       setManualModalOpen(false);
       setManualRef('');
       setManualNotes('');
-      await loadAll();
+      await loadAll(true);
     } finally {
       setSubmittingManual(false);
     }
@@ -1060,7 +1178,7 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
 
       {mode === 'overview' ? (
         loading ? (
-          <p className="text-sm text-slate-400">Loading Mobile Spa operations…</p>
+          <SpaContentSkeleton variant="cards" rows={6} />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Link
@@ -1196,7 +1314,10 @@ export function MobileDispatchWorkspace({ mode = 'overview' }: { mode?: MobileDi
           </div>
         )
       ) : loading ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <SpaContentSkeleton
+          variant={tab === 'commissions' || tab === 'payouts' ? 'table' : 'cards'}
+          rows={6}
+        />
       ) : tab === 'commissions' ? (
         <div className="space-y-4">
           {/* Summary KPI cards */}

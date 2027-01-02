@@ -16,6 +16,14 @@ import {
 import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { printSpaGiftCardVoucher } from '@/lib/spa/terminal-print';
 import { SpaConfirmModal } from '@/components/spa/admin/SpaConfirmModal';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type GiftCardsCache = {
+  giftCards: GiftCardRow[];
+  summary: Summary;
+};
 
 type GiftCardRow = {
   code: string;
@@ -96,17 +104,32 @@ export default function SpaGiftCardsAdminPage() {
   const [redeemRef, setRedeemRef] = useState('');
   const [redeeming, setRedeeming] = useState(false);
 
-  const loadCards = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && cards.length === 0);
+
+  const loadCards = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_gift_cards';
+    const cached = getSpaViewCache<GiftCardsCache>(cacheKey);
+    if (cached && !silent) {
+      setCards(cached.giftCards);
+      setSummary(cached.summary);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await provider.spa.getGiftCards();
       if (res.error) {
-        toast.error(res.error || 'Could not load E-Gift Cards');
+        if (!silent && !cached) {
+          toast.error(res.error || 'Could not load E-Gift Cards');
+        }
         return;
       }
       const data = res.data ?? {};
-      setCards(data.giftCards ?? []);
-      setSummary(data.summary ?? EMPTY_SUMMARY);
+      const nextCards: GiftCardRow[] = data.giftCards ?? [];
+      const nextSummary: Summary = data.summary ?? EMPTY_SUMMARY;
+      setCards(nextCards);
+      setSummary(nextSummary);
+      setSpaViewCache<GiftCardsCache>(cacheKey, { giftCards: nextCards, summary: nextSummary });
     } finally {
       setLoading(false);
     }
@@ -323,8 +346,8 @@ export default function SpaGiftCardsAdminPage() {
       </div>
 
       {/* Cards List */}
-      {loading ? (
-        <p className="text-sm text-slate-400">Loading E-Gift Cards…</p>
+      {loading && cards.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={4} />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-xs text-slate-400">
           No E-Gift Cards match your current filter. Customers can purchase digital gift cards directly from your online spa portal homepage.

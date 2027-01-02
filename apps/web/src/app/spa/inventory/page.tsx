@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   AlertTriangle,
   Archive,
@@ -829,10 +832,8 @@ export default function SpaInventoryPage() {
         })}
       </div>
 
-      {loading ? (
-        <div className={`${spaCardClass} flex h-64 items-center justify-center text-sm text-slate-400`}>
-          Loading Spa inventory…
-        </div>
+      {loading && stockItems.length === 0 && retailProducts.length === 0 ? (
+        <SpaContentSkeleton variant="table" rows={6} />
       ) : tab === 'CATALOG' ? (
         <div className="space-y-4">
           {/* Search & Filters */}

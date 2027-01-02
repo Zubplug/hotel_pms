@@ -1,5 +1,5 @@
-import { SpaFullScreenLoader } from '@/components/spa/SpaFullScreenLoader';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
 
 export default function SpaLoading() {
-  return <SpaFullScreenLoader label="Loading Spa workspace…" />;
+  return <SpaContentSkeleton variant="dashboard" />;
 }

@@ -15,6 +15,15 @@ import {
 import { toast } from 'sonner';
 import { SpaEmptyState, SpaPageHeader, spaSecondaryBtnClass } from '@/components/spa/admin/SpaAdminPrimitives';
 import { cn } from '@/lib/utils';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type TherapistRequestsCache = {
+  leaves: LeaveItem[];
+  incidents: IncidentItem[];
+  operationalRequests: OperationalItem[];
+};
 
 type TabId = 'leaves' | 'incidents' | 'operations';
 
@@ -67,21 +76,45 @@ export default function SpaAdminTherapistRequestsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const hasData = leaves.length > 0 || incidents.length > 0 || ops.length > 0;
+  useSpaPageLoading(loading && !hasData);
+
+  const load = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_therapist_requests';
+    const cached = getSpaViewCache<TherapistRequestsCache>(cacheKey);
+    if (cached && !silent) {
+      setLeaves(cached.leaves);
+      setIncidents(cached.incidents);
+      setOps(cached.operationalRequests);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapists/requests', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || 'Unable to load therapist requests.');
+        if (!silent && !cached) {
+          setError(body?.error || 'Unable to load therapist requests.');
+        }
       } else {
-        setLeaves(body.leaves || []);
-        setIncidents(body.incidents || []);
-        setOps(body.operationalRequests || []);
+        const nextLeaves: LeaveItem[] = body.leaves || [];
+        const nextIncidents: IncidentItem[] = body.incidents || [];
+        const nextOps: OperationalItem[] = body.operationalRequests || [];
+        setLeaves(nextLeaves);
+        setIncidents(nextIncidents);
+        setOps(nextOps);
+        setSpaViewCache<TherapistRequestsCache>(cacheKey, {
+          leaves: nextLeaves,
+          incidents: nextIncidents,
+          operationalRequests: nextOps,
+        });
       }
     } catch {
-      setError('Network error while loading therapist requests.');
+      if (!silent && !cached) {
+        setError('Network error while loading therapist requests.');
+      }
     } finally {
       setLoading(false);
     }
@@ -162,8 +195,8 @@ export default function SpaAdminTherapistRequestsPage() {
         </div>
       )}
 
-      {loading ? (
-        <div className="h-52 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+      {loading && !hasData ? (
+        <SpaContentSkeleton variant="cards" rows={3} />
       ) : tab === 'leaves' ? (
         leaves.length === 0 ? (
           <SpaEmptyState

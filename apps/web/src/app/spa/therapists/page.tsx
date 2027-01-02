@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   CalendarClock,
   Globe,
@@ -194,17 +197,28 @@ export default function SpaTherapistsPage() {
   });
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cached = getSpaViewCache<any>('spa_catalog_resources');
+    if (cached) {
+      setLocationId(cached.defaultLocationId || '');
+      setTherapists(cached.therapists ?? []);
+      setServices(cached.services ?? []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const res = await provider.spa.getCatalogAndResources();
     if (res.error) {
-      toast.error(res.error);
+      if (!cached) toast.error(res.error);
     } else if (res.data) {
       setLocationId(res.data.defaultLocationId || '');
       setTherapists(res.data.therapists ?? []);
       setServices(res.data.services ?? []);
+      setSpaViewCache('spa_catalog_resources', res.data);
     }
     setLoading(false);
   }, [provider]);
+
+  useSpaPageLoading(loading && therapists.length === 0);
 
   useEffect(() => {
     void loadData();

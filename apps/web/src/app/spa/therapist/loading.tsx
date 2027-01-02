@@ -1,5 +1,5 @@
-import { SpaFullScreenLoader } from '@/components/spa/SpaFullScreenLoader';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
 
 export default function SpaTherapistLoading() {
-  return <SpaFullScreenLoader label="Loading Therapist Portal…" />;
+  return <SpaContentSkeleton variant="cards" rows={6} />;
 }

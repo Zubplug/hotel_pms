@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Clock, History, Lock, RefreshCw, Search, Star } from 'lucide-react';
 import { formatDateShort, formatDurationHuman } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type HistoryRecord = {
   id: string;
@@ -32,8 +35,17 @@ export default function SpaTherapistHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && records.length === 0);
+
+  const loadHistory = useCallback(async (silent = false) => {
+    const cacheKey = `spa_therapist_history_${from}_${to}_${search.trim().toLowerCase()}`;
+    const cached = !silent ? getSpaViewCache<HistoryRecord[]>(cacheKey) : null;
+    if (cached) {
+      setRecords(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const qs = new URLSearchParams();
@@ -42,12 +54,17 @@ export default function SpaTherapistHistoryPage() {
       if (to) qs.set('to', to);
       const res = await fetch(`/api/v1/spa/therapist/history?${qs.toString()}`, { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Unable to load treatment history.');
-      else setRecords(body.records || []);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Unable to load treatment history.');
+      } else {
+        const next: HistoryRecord[] = body.records || [];
+        setRecords(next);
+        setSpaViewCache(cacheKey, next);
+      }
     } catch {
-      setError('Network error while loading treatment history.');
+      if (!silent && !cached) setError('Network error while loading treatment history.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, [search, from, to]);
 
@@ -93,8 +110,8 @@ export default function SpaTherapistHistoryPage() {
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded-xl border border-white/[0.09] bg-[#0c1624] px-3 py-2.5 text-sm text-white" aria-label="To date" />
       </div>
 
-      {loading ? (
-        <div className="h-52 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+      {loading && records.length === 0 ? (
+        <SpaContentSkeleton variant="table" rows={5} />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           <AlertCircle className="mx-auto mb-2 h-6 w-6 text-rose-300" />

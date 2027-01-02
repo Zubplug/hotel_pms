@@ -23,6 +23,16 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const TREATMENTS_TODAY_CACHE_KEY = 'spa_therapist_treatments_today';
+
+type TreatmentsCachePayload = {
+  sessions: SessionQueueItem[];
+  linked: boolean;
+};
 
 type SessionQueueItem = {
   appointmentItemId: string;
@@ -59,22 +69,40 @@ export default function SpaTherapistTreatmentsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  useSpaPageLoading(loading && sessions.length === 0);
+
   const loadQueue = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const cached = !silent ? getSpaViewCache<TreatmentsCachePayload>(TREATMENTS_TODAY_CACHE_KEY) : null;
+    if (cached) {
+      setSessions(cached.sessions);
+      setLinked(cached.linked);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapist/sessions?filter=today', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || "Unable to load today's treatments.");
+        if (!silent && !cached) {
+          setError(body?.error || "Unable to load today's treatments.");
+        }
       } else {
-        setSessions(body.sessions || []);
-        setLinked(body.linked !== false);
+        const next: TreatmentsCachePayload = {
+          sessions: body.sessions || [],
+          linked: body.linked !== false,
+        };
+        setSessions(next.sessions);
+        setLinked(next.linked);
+        setSpaViewCache(TREATMENTS_TODAY_CACHE_KEY, next);
       }
     } catch {
-      setError("Network error while loading today's treatments.");
+      if (!silent && !cached) {
+        setError("Network error while loading today's treatments.");
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -138,12 +166,8 @@ export default function SpaTherapistTreatmentsPage() {
         </div>
       )}
 
-      {loading ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 animate-pulse">
-          {[1, 2].map((i) => (
-            <div key={i} className="h-44 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          ))}
-        </div>
+      {loading && sessions.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={4} />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           <AlertCircle className="mx-auto mb-2 h-6 w-6 text-rose-300" />

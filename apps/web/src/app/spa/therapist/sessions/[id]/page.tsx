@@ -34,6 +34,14 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type SessionCachePayload = {
+  session: SessionDetail;
+  availableProducts: StockOption[];
+};
 
 type DocTab = 'assessment' | 'internal' | 'customer' | 'aftercare' | 'products' | 'incidents';
 
@@ -112,9 +120,20 @@ export default function SpaTherapistSessionWorkspacePage() {
   const [incidentDesc, setIncidentDesc] = useState('');
   const [incidentAction, setIncidentAction] = useState('');
 
+  useSpaPageLoading(loading && !session);
+
   const loadSession = useCallback(async (silent = false) => {
     if (!sessionId) return;
-    if (!silent) setLoading(true);
+    const cacheKey = `spa_therapist_session_${sessionId}`;
+    const cached = !silent ? getSpaViewCache<SessionCachePayload>(cacheKey) : null;
+    if (cached) {
+      setSession(cached.session);
+      setProducts(cached.availableProducts);
+      setAssessmentDraft(cached.session?.assessment?.answers || {});
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch(`/api/v1/spa/therapist/sessions/${encodeURIComponent(sessionId)}`, {
@@ -122,17 +141,26 @@ export default function SpaTherapistSessionWorkspacePage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || 'Unable to load treatment session.');
-        setSession(null);
+        if (!silent && !cached) {
+          setError(body?.error || 'Unable to load treatment session.');
+          setSession(null);
+        }
       } else {
-        setSession(body.session as SessionDetail);
-        setProducts(body.availableProducts || []);
-        setAssessmentDraft(body.session?.assessment?.answers || {});
+        const next: SessionCachePayload = {
+          session: body.session as SessionDetail,
+          availableProducts: body.availableProducts || [],
+        };
+        setSession(next.session);
+        setProducts(next.availableProducts);
+        setAssessmentDraft(next.session?.assessment?.answers || {});
+        setSpaViewCache(cacheKey, next);
       }
     } catch {
-      setError('Network error while loading session.');
+      if (!silent && !cached) {
+        setError('Network error while loading session.');
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, [sessionId]);
 
@@ -262,11 +290,10 @@ export default function SpaTherapistSessionWorkspacePage() {
     }
   }
 
-  if (loading) {
+  if (loading && !session) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 animate-pulse">
-        <div className="h-32 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-        <div className="h-80 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+      <div className="mx-auto max-w-5xl">
+        <SpaContentSkeleton variant="dashboard" />
       </div>
     );
   }

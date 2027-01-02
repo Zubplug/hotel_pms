@@ -36,6 +36,9 @@ import {
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
 import { SpaImageInput } from '@/components/spa/SpaImageInput';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type SpaLocationItem = {
   id: string;
@@ -283,54 +286,67 @@ export default function SpaSettingsPage() {
 
   const isHotelIntegrated = Boolean(propertyType && propertyType !== 'STANDALONE_SPA');
 
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && locations.length === 0);
+
+  const applySettingsPayload = useCallback((json: any) => {
+    const locs: SpaLocationItem[] = json.locations ?? [];
+    setLocations(locs);
+    setPublicSlug(json.publicSlug ?? null);
+    setCustomDomain(json.customDomain ?? null);
+    if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
+    setPropertyType(json.propertyType ?? null);
+    setIsMobileOnlyPlan(Boolean(json.isMobileOnlyPlan));
+    setHasMobileDispatch(Boolean(json.hasMobileDispatch ?? json.isMobileOnlyPlan));
+    setCanMultiBranch(Boolean(json.canMultiBranch));
+    setMaxSpaLocations(json.maxSpaLocations === undefined ? null : json.maxSpaLocations);
+    setActiveLocationsCount(
+      typeof json.activeLocationsCount === 'number' ? json.activeLocationsCount : locs.length,
+    );
+    setCanAddLocation(Boolean(json.canAddLocation));
+
+    if (json.domainInfo) {
+      const dJson: DomainInfo = json.domainInfo;
+      setDomainInfo(dJson);
+      setDomainInput(
+        dJson.bookingSite?.customDomain || dJson.domainRequests?.[0]?.domain || '',
+      );
+    } else {
+      setDomainInfo(null);
+    }
+
+    if (json.payInfo) {
+      const pJson: PaymentInfo = json.payInfo;
+      setPayInfo(pJson);
+      setPayForm({
+        provider: pJson.account?.provider === 'FLUTTERWAVE' ? 'FLUTTERWAVE' : 'PAYSTACK',
+        publicKey: pJson.account?.publicKey || '',
+        currency: pJson.account?.currency || pJson.defaultCurrency || 'NGN',
+        secretKey: '',
+        webhookSecret: '',
+      });
+    } else {
+      setPayInfo(null);
+    }
+  }, []);
+
+  const loadSettings = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_settings_overview';
+    const cached = getSpaViewCache<any>(cacheKey);
+    if (cached && !silent) {
+      applySettingsPayload(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     const res = await provider.spa.getSettingsOverview();
     if (res.error) {
-      toast.error(res.error);
+      if (!silent && !cached) toast.error(res.error);
     } else if (res.data) {
-      const json = res.data;
-      const locs: SpaLocationItem[] = json.locations ?? [];
-      setLocations(locs);
-      setPublicSlug(json.publicSlug ?? null);
-      setCustomDomain(json.customDomain ?? null);
-      if (json.websiteOrigin) setWebsiteOrigin(json.websiteOrigin);
-      setPropertyType(json.propertyType ?? null);
-      setIsMobileOnlyPlan(Boolean(json.isMobileOnlyPlan));
-      setHasMobileDispatch(Boolean(json.hasMobileDispatch ?? json.isMobileOnlyPlan));
-      setCanMultiBranch(Boolean(json.canMultiBranch));
-      setMaxSpaLocations(json.maxSpaLocations === undefined ? null : json.maxSpaLocations);
-      setActiveLocationsCount(
-        typeof json.activeLocationsCount === 'number' ? json.activeLocationsCount : locs.length,
-      );
-      setCanAddLocation(Boolean(json.canAddLocation));
-
-      if (json.domainInfo) {
-        const dJson: DomainInfo = json.domainInfo;
-        setDomainInfo(dJson);
-        setDomainInput(
-          dJson.bookingSite?.customDomain || dJson.domainRequests?.[0]?.domain || '',
-        );
-      } else {
-        setDomainInfo(null);
-      }
-
-      if (json.payInfo) {
-        const pJson: PaymentInfo = json.payInfo;
-        setPayInfo(pJson);
-        setPayForm({
-          provider: pJson.account?.provider === 'FLUTTERWAVE' ? 'FLUTTERWAVE' : 'PAYSTACK',
-          publicKey: pJson.account?.publicKey || '',
-          currency: pJson.account?.currency || pJson.defaultCurrency || 'NGN',
-          secretKey: '',
-          webhookSecret: '',
-        });
-      } else {
-        setPayInfo(null);
-      }
+      applySettingsPayload(res.data);
+      setSpaViewCache(cacheKey, res.data);
     }
     setLoading(false);
-  }, [provider]);
+  }, [applySettingsPayload, provider]);
 
   useEffect(() => {
     void loadSettings();
@@ -716,22 +732,8 @@ export default function SpaSettingsPage() {
           )
         }
       >
-        {loading ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {[0, 1].map((idx) => (
-              <div
-                key={idx}
-                className="h-44 animate-pulse rounded-xl border border-white/[0.06] bg-[#08111e] p-4"
-              >
-                <div className="h-4 w-2/3 rounded bg-white/[0.08]" />
-                <div className="mt-2 h-3 w-1/2 rounded bg-white/[0.05]" />
-                <div className="mt-5 grid grid-cols-2 gap-2">
-                  <div className="h-8 rounded-lg bg-white/[0.05]" />
-                  <div className="h-8 rounded-lg bg-white/[0.05]" />
-                </div>
-              </div>
-            ))}
-          </div>
+        {loading && locations.length === 0 ? (
+          <SpaContentSkeleton variant="cards" rows={2} />
         ) : locations.length === 0 ? (
           <SpaEmptyState
             icon={MapPin}

@@ -20,6 +20,20 @@ import { useLodgeCoreProvider } from '@/lib/desktop/DataProviderContext';
 import { generateSpaCode } from '@/lib/spa/code-gen';
 import { formatNaira } from '@/lib/spa/phase2-types';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type MembershipsCache = {
+  operatingMode: 'STANDALONE' | 'HOTEL_INTEGRATED';
+  plans: PlanRow[];
+  memberships: MembershipRow[];
+  packages: PackageRow[];
+  purchases: PackagePurchaseRow[];
+  ledger: LedgerRow[];
+  services: Array<{ id: string; name: string }>;
+  liabilityBalance: number;
+};
 
 type TabKey = 'HOLDERS' | 'PACKAGES' | 'PLANS' | 'LEDGER';
 
@@ -131,23 +145,67 @@ export default function SpaMembershipsPage() {
     Array<{ reservationId: string; customerName: string; roomNumber: string; folioId?: string | null }>
   >([]);
 
+  const hasData =
+    plans.length > 0 ||
+    memberships.length > 0 ||
+    packages.length > 0 ||
+    purchases.length > 0 ||
+    ledger.length > 0;
+  useSpaPageLoading(loading && !hasData);
+
   const loadData = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
-      const res = await provider.spa.getMemberships();
-      if (res.error) {
-        toast.error(res.error);
-      } else if (res.data) {
-        setOperatingMode(res.data.operatingMode || 'STANDALONE');
-        setPlans(res.data.plans ?? []);
-        setMemberships(res.data.memberships ?? []);
-        setPackages(res.data.packages ?? []);
-        setPurchases(res.data.packagePurchases ?? []);
-        setLedger(res.data.ledgerEntries ?? []);
-        setServices(res.data.services ?? []);
-        setLiabilityBalance(Number(res.data.deferredLiabilityBalance ?? 0));
+      const cacheKey = 'spa_memberships';
+      const cached = getSpaViewCache<MembershipsCache>(cacheKey);
+      if (cached && !silent) {
+        setOperatingMode(cached.operatingMode);
+        setPlans(cached.plans);
+        setMemberships(cached.memberships);
+        setPackages(cached.packages);
+        setPurchases(cached.purchases);
+        setLedger(cached.ledger);
+        setServices(cached.services);
+        setLiabilityBalance(cached.liabilityBalance);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
       }
-      if (!silent) setLoading(false);
+      try {
+        const res = await provider.spa.getMemberships();
+        if (res.error) {
+          if (!silent && !cached) toast.error(res.error);
+        } else if (res.data) {
+          const nextMode: 'STANDALONE' | 'HOTEL_INTEGRATED' =
+            res.data.operatingMode || 'STANDALONE';
+          const nextPlans: PlanRow[] = res.data.plans ?? [];
+          const nextMemberships: MembershipRow[] = res.data.memberships ?? [];
+          const nextPackages: PackageRow[] = res.data.packages ?? [];
+          const nextPurchases: PackagePurchaseRow[] = res.data.packagePurchases ?? [];
+          const nextLedger: LedgerRow[] = res.data.ledgerEntries ?? [];
+          const nextServices: Array<{ id: string; name: string }> = res.data.services ?? [];
+          const nextLiability = Number(res.data.deferredLiabilityBalance ?? 0);
+          setOperatingMode(nextMode);
+          setPlans(nextPlans);
+          setMemberships(nextMemberships);
+          setPackages(nextPackages);
+          setPurchases(nextPurchases);
+          setLedger(nextLedger);
+          setServices(nextServices);
+          setLiabilityBalance(nextLiability);
+          setSpaViewCache<MembershipsCache>(cacheKey, {
+            operatingMode: nextMode,
+            plans: nextPlans,
+            memberships: nextMemberships,
+            packages: nextPackages,
+            purchases: nextPurchases,
+            ledger: nextLedger,
+            services: nextServices,
+            liabilityBalance: nextLiability,
+          });
+        }
+      } finally {
+        setLoading(false);
+      }
     },
     [provider],
   );
@@ -375,10 +433,8 @@ export default function SpaMembershipsPage() {
         })}
       </div>
 
-      {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#0c1624]/70 text-sm text-slate-400">
-          Loading memberships &amp; packages…
-        </div>
+      {loading && !hasData ? (
+        <SpaContentSkeleton variant="cards" rows={6} />
       ) : tab === 'HOLDERS' ? (
         <div className="space-y-5">
           <div className="relative max-w-md">

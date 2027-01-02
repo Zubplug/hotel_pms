@@ -5,6 +5,11 @@ import { Award, Clock, MapPin, Save, Sparkles, UserCircle2 } from 'lucide-react'
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { DAY_NAMES } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const PROFILE_CACHE_KEY = 'spa_therapist_profile';
 
 type ProfilePayload = {
   linked: boolean;
@@ -37,22 +42,35 @@ export default function SpaTherapistProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && !data);
+
+  const applyProfile = useCallback((body: ProfilePayload) => {
+    setData(body);
+    setPhone(body.profile?.phone || '');
+    setBio(body.profile?.bio || '');
+    setLanguagesText((body.profile?.languages || []).join(', '));
+    setAcceptingWalkIns(body.profile?.acceptingWalkIns ?? true);
+  }, []);
+
+  const load = useCallback(async (silent = false) => {
+    const cached = !silent ? getSpaViewCache<ProfilePayload>(PROFILE_CACHE_KEY) : null;
+    if (cached) {
+      applyProfile(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch('/api/v1/spa/therapist/profile', { cache: 'no-store' });
       const body = (await res.json().catch(() => ({}))) as ProfilePayload;
       if (res.ok) {
-        setData(body);
-        setPhone(body.profile?.phone || '');
-        setBio(body.profile?.bio || '');
-        setLanguagesText((body.profile?.languages || []).join(', '));
-        setAcceptingWalkIns(body.profile?.acceptingWalkIns ?? true);
+        applyProfile(body);
+        setSpaViewCache(PROFILE_CACHE_KEY, body);
       }
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
-  }, []);
+  }, [applyProfile]);
 
   useEffect(() => {
     void load();
@@ -80,14 +98,20 @@ export default function SpaTherapistProfilePage() {
       if (!res.ok) toast.error(body?.error || 'Could not update profile.');
       else {
         toast.success('Profile updated.');
-        await load();
+        await load(true);
       }
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading) return <div className="mx-auto max-w-5xl h-64 animate-pulse rounded-2xl bg-[#0c1624]" />;
+  if (loading && !data) {
+    return (
+      <div className="mx-auto max-w-5xl">
+        <SpaContentSkeleton variant="dashboard" />
+      </div>
+    );
+  }
 
   if (!data?.linked || !data.profile) {
     return (

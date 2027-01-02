@@ -227,7 +227,7 @@ export function SpaEmptyState({
 
 export function SpaDashboardSkeleton() {
   return (
-    <div className="space-y-6 animate-pulse">
+    <div data-spa-loading="true" aria-busy="true" className="space-y-6 animate-pulse">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <div className="h-3 w-28 rounded bg-white/[0.06]" />

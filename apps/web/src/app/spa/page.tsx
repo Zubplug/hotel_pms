@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   Activity,
   AlertTriangle,
@@ -213,18 +215,28 @@ export default function SpaManagerDashboardPage() {
 
   const loadCommandCenter = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cached = !silent ? getSpaViewCache<CommandCenterPayload>('spa_command_center') : null;
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       const res = await provider.spa.getCommandCenter();
       if (res.error) {
-        setError(res.error);
+        if (!cached) setError(res.error);
       } else if (res.data) {
+        const next = res.data as CommandCenterPayload;
         setError('');
-        setData(res.data as CommandCenterPayload);
+        setData(next);
+        setSpaViewCache('spa_command_center', next);
       }
       if (!silent) setLoading(false);
     },
     [provider],
   );
+
+  useSpaPageLoading(loading && !data);
 
   useEffect(() => {
     void loadCommandCenter();

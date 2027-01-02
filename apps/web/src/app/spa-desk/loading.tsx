@@ -1,5 +1,5 @@
-import { SpaFullScreenLoader } from '@/components/spa/SpaFullScreenLoader';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
 
 export default function SpaDeskLoading() {
-  return <SpaFullScreenLoader label="Loading Reception Desk…" />;
+  return <SpaContentSkeleton variant="calendar" />;
 }

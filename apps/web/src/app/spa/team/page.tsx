@@ -21,6 +21,9 @@ import type { SpaStaffRoleCode, SpaStaffRoleOption } from '@/lib/spa/staff-role-
 import { SpaPageHeader, spaPrimaryBtnClass } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SpaModal } from '@/components/spa/admin/SpaModal';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 const COMPENSATION_OPTIONS = [
   {
@@ -121,24 +124,49 @@ export default function SpaTeamPage() {
   });
 
   const loadDirectory = useCallback(async () => {
-    setLoading(true);
+    const cacheKey = 'spa_team';
+    const cached = getSpaViewCache<{
+      staff: SpaTeamMember[];
+      locations: SpaLocationItem[];
+      roleOptions: SpaStaffRoleOption[];
+    }>(cacheKey);
+    if (cached) {
+      setStaff(cached.staff);
+      setLocations(cached.locations);
+      setRoleOptions(cached.roleOptions);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await provider.spa.getTeam();
       if (res.error || !res.data) {
-        if (!isDesktopMode) toast.error(res.error || 'Unable to load Spa staff accounts');
-        setStaff([]);
-        setLocations([]);
+        if (!isDesktopMode && !cached) toast.error(res.error || 'Unable to load Spa staff accounts');
+        if (!cached) {
+          setStaff([]);
+          setLocations([]);
+        }
       } else {
-        setStaff(res.data.staff ?? []);
-        setLocations(res.data.locations ?? []);
-        setRoleOptions(res.data.roleOptions ?? []);
+        const nextStaff = res.data.staff ?? [];
+        const nextLocations = res.data.locations ?? [];
+        const nextRoles = res.data.roleOptions ?? [];
+        setStaff(nextStaff);
+        setLocations(nextLocations);
+        setRoleOptions(nextRoles);
+        setSpaViewCache(cacheKey, {
+          staff: nextStaff,
+          locations: nextLocations,
+          roleOptions: nextRoles,
+        });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Unable to load Spa staff accounts');
+      if (!cached) toast.error(err instanceof Error ? err.message : 'Unable to load Spa staff accounts');
     } finally {
       setLoading(false);
     }
   }, [provider, isDesktopMode]);
+
+  useSpaPageLoading(loading && staff.length === 0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -458,8 +486,10 @@ export default function SpaTeamPage() {
           </Link>
         </div>
 
-        {loading ? (
-          <div className="p-8 text-center text-sm text-slate-400">Loading Spa staff accounts…</div>
+        {loading && staff.length === 0 ? (
+          <div className="p-4">
+            <SpaContentSkeleton variant="table" rows={5} />
+          </div>
         ) : staff.length === 0 ? (
           <div className="p-10 text-center space-y-3">
             <p className="text-sm text-slate-300">No Spa staff accounts added yet.</p>

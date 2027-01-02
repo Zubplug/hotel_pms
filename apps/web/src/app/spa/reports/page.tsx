@@ -35,6 +35,9 @@ import {
   SpaPaymentMixChart,
   SpaRevenueTrendChart,
 } from '@/components/spa/admin/SpaRevenueCharts';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type SpaReportPayload = {
   location: { id: string; name: string };
@@ -112,16 +115,29 @@ export default function SpaReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<SpaReportPayload | null>(null);
 
-  const loadReport = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && !report);
+
+  const loadReport = useCallback(async (silent = false) => {
+    const cacheKey = `spa_reports_${days}`;
+    const cached = getSpaViewCache<SpaReportPayload>(cacheKey);
+    if (cached && !silent) {
+      setReport(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     const res = await provider.spa.getReports({ days });
     if (res.error) {
-      setError(res.error);
+      if (!silent && !cached) setError(res.error);
       setLoading(false);
       return;
     }
-    setReport(res.data || null);
+    const nextReport: SpaReportPayload | null = res.data || null;
+    setReport(nextReport);
+    if (nextReport) {
+      setSpaViewCache<SpaReportPayload>(cacheKey, nextReport);
+    }
     setLoading(false);
   }, [days, provider]);
 
@@ -207,24 +223,14 @@ export default function SpaReportsPage() {
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:text-sm">
           <span>{error}</span>
-          <button onClick={loadReport} className="font-semibold underline hover:text-amber-100">
+          <button onClick={() => void loadReport()} className="font-semibold underline hover:text-amber-100">
             Retry
           </button>
         </div>
       )}
 
       {loading && !report ? (
-        <div className="space-y-4 animate-pulse">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-28 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624] lg:col-span-2" />
-            <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          </div>
-        </div>
+        <SpaContentSkeleton variant="dashboard" />
       ) : report ? (
         <>
           {/* Revenue & Margin KPI Cards */}

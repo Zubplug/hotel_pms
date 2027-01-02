@@ -21,6 +21,9 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG, QRCodeCanvas } from 'qrcode.react';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type SpaLocationItem = {
   id: string;
@@ -96,16 +99,22 @@ export default function SpaQrMenuPage() {
     };
   }, [propertyId, provider.properties]);
 
+  const cacheKey = `spa_qr_settings_${propertyId || 'active'}`;
+
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['spa-qr', 'settings', propertyId || 'active'],
+    initialData: () => getSpaViewCache<any>(cacheKey) ?? undefined,
     queryFn: async () => {
       const res = await provider.spa.getSettingsOverview();
       if (res.error) throw new Error(res.error);
+      if (res.data) setSpaViewCache(cacheKey, res.data);
       return res.data;
     },
     retry: false,
     staleTime: 60_000,
   });
+
+  useSpaPageLoading(isLoading && !data);
 
   const settings = (data as any) ?? null;
   const locations: SpaLocationItem[] = settings?.locations ?? [];
@@ -371,11 +380,8 @@ export default function SpaQrMenuPage() {
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-[#d4a853]" />
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Loading branches…</p>
-          </div>
+        {isLoading && !data ? (
+          <SpaContentSkeleton variant="cards" rows={6} />
         ) : isError ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/[0.07] bg-[#0c1624] px-6 py-20 text-center">
             <QrCode className="h-12 w-12 text-rose-400" />

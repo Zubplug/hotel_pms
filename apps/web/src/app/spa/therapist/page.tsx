@@ -28,6 +28,11 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const DASHBOARD_CACHE_KEY = 'spa_therapist_dashboard';
 
 type DashboardPayload = {
   linked: boolean;
@@ -74,22 +79,36 @@ export default function SpaTherapistDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  useSpaPageLoading(loading && !data);
+
   const loadDashboard = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const cached = !silent ? getSpaViewCache<DashboardPayload>(DASHBOARD_CACHE_KEY) : null;
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapist/dashboard', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || 'Unable to load dashboard.');
-        setData(null);
+        if (!silent && !cached) {
+          setError(body?.error || 'Unable to load dashboard.');
+          setData(null);
+        }
       } else {
-        setData(body as DashboardPayload);
+        const payload = body as DashboardPayload;
+        setData(payload);
+        setSpaViewCache(DASHBOARD_CACHE_KEY, payload);
       }
     } catch {
-      setError('Network error while loading your dashboard.');
+      if (!silent && !cached) {
+        setError('Network error while loading your dashboard.');
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -104,19 +123,10 @@ export default function SpaTherapistDashboardPage() {
     return () => clearInterval(tick);
   }, []);
 
-  if (loading) {
+  if (loading && !data) {
     return (
-      <div className="mx-auto w-full max-w-[1440px] space-y-5 animate-pulse">
-        <div className="h-24 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          ))}
-        </div>
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624] lg:col-span-2" />
-          <div className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-        </div>
+      <div className="mx-auto w-full max-w-[1440px]">
+        <SpaContentSkeleton variant="dashboard" />
       </div>
     );
   }

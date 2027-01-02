@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   BadgeCheck,
   Ban,
@@ -158,11 +161,23 @@ export default function SpaCommissionsPage() {
   }, []);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cached = getSpaViewCache<any>('spa_commissions');
+    if (cached) {
+      setLocationName(cached.location?.name || 'Main Spa');
+      setCanManage(Boolean(cached.canManage));
+      setCommissions(cached.commissions ?? []);
+      setRules(cached.rules ?? []);
+      setTherapists(cached.therapists ?? []);
+      setServices(cached.services ?? []);
+      setPayrollCount((cached.payrollSummary ?? []).length);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setOfflineError(null);
     const res = await provider.spa.getCommissions();
     if (res.error) {
-      setOfflineError(res.error);
+      if (!cached) setOfflineError(res.error);
       setLoading(false);
       return;
     }
@@ -174,9 +189,12 @@ export default function SpaCommissionsPage() {
     setTherapists(payload.therapists ?? []);
     setServices(payload.services ?? []);
     setPayrollCount((payload.payrollSummary ?? []).length);
+    setSpaViewCache('spa_commissions', payload);
     setSelectedIds([]);
     setLoading(false);
   }, [provider]);
+
+  useSpaPageLoading(loading && commissions.length === 0 && rules.length === 0);
 
   useEffect(() => {
     void loadData();

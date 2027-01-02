@@ -24,6 +24,15 @@ import {
   type SpaLoyaltyProgramSummary,
 } from '@/lib/spa/pos-utils';
 import { LoyaltyRulesCard } from '@/components/spa/admin/LoyaltyRulesCard';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type LoyaltyCache = {
+  program: SpaLoyaltyProgramSummary;
+  accounts: LoyaltyAccountRow[];
+  transactions: LoyaltyTxRow[];
+};
 
 type LoyaltyAccountRow = {
   id: string;
@@ -106,18 +115,41 @@ export default function SpaLoyaltyPage() {
     reason: 'VIP appreciation bonus',
   });
 
+  const hasData = accounts.length > 0 || transactions.length > 0;
+  useSpaPageLoading(loading && !hasData);
+
   const loadData = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
-      const res = await provider.spa.getLoyalty();
-      if (res.error) {
-        toast.error(res.error);
-      } else if (res.data) {
-        if (res.data.program) setProgram(res.data.program);
-        setAccounts(res.data.accounts ?? []);
-        setTransactions(res.data.transactions ?? []);
+      const cacheKey = 'spa_loyalty';
+      const cached = getSpaViewCache<LoyaltyCache>(cacheKey);
+      if (cached && !silent) {
+        setProgram(cached.program);
+        setAccounts(cached.accounts);
+        setTransactions(cached.transactions);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
       }
-      if (!silent) setLoading(false);
+      try {
+        const res = await provider.spa.getLoyalty();
+        if (res.error) {
+          if (!silent && !cached) toast.error(res.error);
+        } else if (res.data) {
+          const nextProgram: SpaLoyaltyProgramSummary = res.data.program ?? DEFAULT_PROGRAM;
+          const nextAccounts: LoyaltyAccountRow[] = res.data.accounts ?? [];
+          const nextTransactions: LoyaltyTxRow[] = res.data.transactions ?? [];
+          if (res.data.program) setProgram(nextProgram);
+          setAccounts(nextAccounts);
+          setTransactions(nextTransactions);
+          setSpaViewCache<LoyaltyCache>(cacheKey, {
+            program: nextProgram,
+            accounts: nextAccounts,
+            transactions: nextTransactions,
+          });
+        }
+      } finally {
+        setLoading(false);
+      }
     },
     [provider],
   );
@@ -566,8 +598,8 @@ export default function SpaLoyaltyPage() {
             </div>
           </div>
 
-          {loading ? (
-            <div className="py-8 text-center text-xs text-slate-400">Loading loyalty wallets…</div>
+          {loading && !hasData ? (
+            <SpaContentSkeleton variant="table" rows={5} />
           ) : filteredAccounts.length === 0 ? (
             <div className="rounded-xl border border-dashed border-white/[0.07] py-10 text-center text-xs text-slate-500">
               No customer loyalty balances recorded yet. Points wallets are created automatically on first earn or manual gift.

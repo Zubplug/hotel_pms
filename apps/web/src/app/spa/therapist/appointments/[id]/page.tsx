@@ -30,6 +30,9 @@ import {
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
 import { MobileDispatchCard } from '@/components/spa/therapist/MobileDispatchCard';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type ActionType = 'CONFIRM_ASSIGNMENT' | 'MARK_READY' | 'REPORT_ISSUE' | 'REQUEST_REASSIGNMENT';
 
@@ -170,9 +173,18 @@ export default function SpaTherapistAppointmentDetailPage() {
   const [actionNote, setActionNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const loadDetail = useCallback(async () => {
+  useSpaPageLoading(loading && !detail);
+
+  const loadDetail = useCallback(async (silent = false) => {
     if (!appointmentId) return;
-    setLoading(true);
+    const cacheKey = `spa_therapist_appointment_${appointmentId}`;
+    const cached = !silent ? getSpaViewCache<AppointmentDetail>(cacheKey) : null;
+    if (cached) {
+      setDetail(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch(`/api/v1/spa/therapist/appointments/${encodeURIComponent(appointmentId)}`, {
@@ -180,15 +192,21 @@ export default function SpaTherapistAppointmentDetailPage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || 'Appointment not found or not assigned to you.');
-        setDetail(null);
+        if (!silent && !cached) {
+          setError(body?.error || 'Appointment not found or not assigned to you.');
+          setDetail(null);
+        }
       } else {
-        setDetail(body.appointment as AppointmentDetail);
+        const next = body.appointment as AppointmentDetail;
+        setDetail(next);
+        setSpaViewCache(cacheKey, next);
       }
     } catch {
-      setError('Network error while loading appointment details.');
+      if (!silent && !cached) {
+        setError('Network error while loading appointment details.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, [appointmentId]);
 
@@ -218,7 +236,7 @@ export default function SpaTherapistAppointmentDetailPage() {
         toast.success(`${meta.label} recorded.`);
         setDialogAction(null);
         setActionNote('');
-        await loadDetail();
+        await loadDetail(true);
       }
     } catch {
       toast.error('Network error while saving action.');
@@ -227,14 +245,10 @@ export default function SpaTherapistAppointmentDetailPage() {
     }
   }
 
-  if (loading) {
+  if (loading && !detail) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 animate-pulse">
-        <div className="h-28 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="h-64 rounded-2xl border border-white/[0.06] bg-[#0c1624] lg:col-span-2" />
-          <div className="h-64 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-        </div>
+      <div className="mx-auto max-w-5xl">
+        <SpaContentSkeleton variant="dashboard" />
       </div>
     );
   }

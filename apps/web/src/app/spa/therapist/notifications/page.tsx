@@ -5,6 +5,16 @@ import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { formatDateShort, formatTimeLabel } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const NOTIFICATIONS_CACHE_KEY = 'spa_therapist_notifications';
+
+type NotificationsCachePayload = {
+  notifications: NotifRow[];
+  unreadCount: number;
+};
 
 type NotifRow = {
   id: string;
@@ -21,17 +31,31 @@ export default function SpaTherapistNotificationsPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && items.length === 0);
+
+  const load = useCallback(async (silent = false) => {
+    const cached = !silent ? getSpaViewCache<NotificationsCachePayload>(NOTIFICATIONS_CACHE_KEY) : null;
+    if (cached) {
+      setItems(cached.notifications);
+      setUnreadCount(cached.unreadCount);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch('/api/v1/spa/therapist/notifications', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
-        setItems(body.notifications || []);
-        setUnreadCount(body.unreadCount || 0);
+        const next: NotificationsCachePayload = {
+          notifications: body.notifications || [],
+          unreadCount: body.unreadCount || 0,
+        };
+        setItems(next.notifications);
+        setUnreadCount(next.unreadCount);
+        setSpaViewCache(NOTIFICATIONS_CACHE_KEY, next);
       }
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -47,7 +71,7 @@ export default function SpaTherapistNotificationsPage() {
     });
     if (res.ok) {
       if (markAll) toast.success('All notifications marked read.');
-      await load();
+      await load(true);
     }
   }
 
@@ -79,8 +103,8 @@ export default function SpaTherapistNotificationsPage() {
         </div>
       </header>
 
-      {loading ? (
-        <div className="h-44 animate-pulse rounded-2xl bg-[#0c1624]" />
+      {loading && items.length === 0 ? (
+        <SpaContentSkeleton variant="table" rows={5} />
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-white/10 bg-[#0c1624] p-10 text-center">
           <Bell className="mx-auto h-8 w-8 text-slate-500" />

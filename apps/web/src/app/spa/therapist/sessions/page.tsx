@@ -10,6 +10,11 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const SESSIONS_ACTIVE_CACHE_KEY = 'spa_therapist_sessions_active';
 
 type ActiveSessionRow = {
   appointmentItemId: string;
@@ -34,18 +39,31 @@ export default function SpaTherapistSessionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  useSpaPageLoading(loading && sessions.length === 0);
+
   const loadActive = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const cached = !silent ? getSpaViewCache<ActiveSessionRow[]>(SESSIONS_ACTIVE_CACHE_KEY) : null;
+    if (cached) {
+      setSessions(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch('/api/v1/spa/therapist/sessions?filter=active', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Unable to load active sessions.');
-      else setSessions(body.sessions || []);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Unable to load active sessions.');
+      } else {
+        const next: ActiveSessionRow[] = body.sessions || [];
+        setSessions(next);
+        setSpaViewCache(SESSIONS_ACTIVE_CACHE_KEY, next);
+      }
     } catch {
-      setError('Network error while loading active sessions.');
+      if (!silent && !cached) setError('Network error while loading active sessions.');
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -81,8 +99,8 @@ export default function SpaTherapistSessionsPage() {
         </button>
       </header>
 
-      {loading ? (
-        <div className="h-44 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+      {loading && sessions.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={4} />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           <AlertCircle className="mx-auto mb-2 h-6 w-6 text-rose-300" />

@@ -10,6 +10,16 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+const CONSULTATIONS_CACHE_KEY = 'spa_therapist_consultations';
+
+type ConsultationsCachePayload = {
+  rooms: ConsultationRow[];
+  forbidden: boolean;
+};
 
 type ConsultationRow = {
   id: string;
@@ -30,25 +40,39 @@ export default function SpaTherapistConsultationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && rooms.length === 0 && !forbidden);
+
+  const load = useCallback(async (silent = false) => {
+    const cached = !silent ? getSpaViewCache<ConsultationsCachePayload>(CONSULTATIONS_CACHE_KEY) : null;
+    if (cached) {
+      setRooms(cached.rooms);
+      setForbidden(cached.forbidden);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
-    setForbidden(false);
+    if (!cached) setForbidden(false);
     try {
       const res = await fetch('/api/v1/spa/therapist/consultations', { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
       if (res.status === 403) {
+        const next: ConsultationsCachePayload = { rooms: [], forbidden: true };
         setForbidden(true);
         setRooms([]);
+        setSpaViewCache(CONSULTATIONS_CACHE_KEY, next);
       } else if (!res.ok) {
-        setError(body?.error || 'Unable to load consultations.');
+        if (!silent && !cached) setError(body?.error || 'Unable to load consultations.');
       } else {
-        setRooms(body.rooms || []);
+        const next: ConsultationsCachePayload = { rooms: body.rooms || [], forbidden: false };
+        setForbidden(false);
+        setRooms(next.rooms);
+        setSpaViewCache(CONSULTATIONS_CACHE_KEY, next);
       }
     } catch {
-      setError('Network error while loading consultations.');
+      if (!silent && !cached) setError('Network error while loading consultations.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, []);
 
@@ -90,8 +114,8 @@ export default function SpaTherapistConsultationsPage() {
         </button>
       </header>
 
-      {loading ? (
-        <div className="h-44 animate-pulse rounded-2xl bg-[#0c1624]" />
+      {loading && rooms.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={4} />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-5 text-sm text-rose-200">{error}</div>
       ) : rooms.length === 0 ? (

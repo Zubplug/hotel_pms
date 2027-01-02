@@ -21,6 +21,9 @@ import {
   SpaSectionCard,
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import type { ShiftOverviewPayload } from '@/components/spa/pos/types';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 export default function SpaPosShiftPage() {
   const { provider, isDesktopMode } = useLodgeCoreProvider();
@@ -38,22 +41,35 @@ export default function SpaPosShiftPage() {
   const [actualCash, setActualCash] = useState('');
   const [closeNotes, setCloseNotes] = useState('');
 
-  const loadShift = useCallback(async () => {
-    setLoading(true);
+  const loadShift = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_pos_shift';
+    const cached = !silent ? getSpaViewCache<ShiftOverviewPayload>(cacheKey) : null;
+    if (cached) {
+      setData(cached);
+      if (cached.activeShift) {
+        setActualCash((prev) => (prev === '' ? String(cached.activeShift!.expectedCash ?? 0) : prev));
+      }
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await provider.spa.getShiftOverview({});
       if (res.error) throw new Error(res.error);
       const json = (res.data ?? {}) as ShiftOverviewPayload;
       setData(json);
+      setSpaViewCache(cacheKey, json);
       if (json.activeShift) {
         setActualCash((prev) => (prev === '' ? String(json.activeShift!.expectedCash ?? 0) : prev));
       }
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to load shift data');
+      if (!silent && !cached) toast.error(err?.message || 'Unable to load shift data');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [provider.spa]);
+
+  useSpaPageLoading(loading && !data);
 
   useEffect(() => {
     void loadShift();
@@ -70,7 +86,7 @@ export default function SpaPosShiftPage() {
       const res = await provider.spa.manageShift(payload);
       if (res.error) throw new Error(res.error);
       toast.success(isDesktopMode ? `${successMsg} (saved locally)` : successMsg);
-      await loadShift();
+      await loadShift(true);
       return true;
     } catch (err: any) {
       toast.error(err?.message || 'Shift action failed');
@@ -146,7 +162,9 @@ export default function SpaPosShiftPage() {
         }
       />
 
-      {!active ? (
+      {loading && !data ? (
+        <SpaContentSkeleton variant="dashboard" />
+      ) : !active ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.1fr]">
           <SpaSectionCard
             title="Open Cashier Shift"

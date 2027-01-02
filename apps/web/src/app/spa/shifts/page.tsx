@@ -33,6 +33,16 @@ import {
   spaTableHeadClass,
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import { SpaSelect } from '@/components/spa/admin/SpaSelect';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type ShiftsCache = {
+  locations: Array<{ id: string; name: string }>;
+  summary: ShiftSummary;
+  canApprove: boolean;
+  shifts: SpaShiftRow[];
+};
 
 const VARIANCE_REASONS = [
   { value: 'CASH_COUNTING_ERROR', label: 'Cash Counting Error' },
@@ -165,8 +175,23 @@ export default function SpaShiftsReviewPage() {
   const [notes, setNotes] = useState('');
   const [depositReference, setDepositReference] = useState('');
 
-  const loadShifts = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && shifts.length === 0);
+
+  const loadShifts = useCallback(async (silent = false) => {
+    const cacheKey = `spa_shifts_${tab}_${locationId || 'all'}`;
+    const cached = getSpaViewCache<ShiftsCache>(cacheKey);
+    if (cached && !silent) {
+      setLocations(cached.locations);
+      setSummary(cached.summary);
+      setCanApprove(cached.canApprove);
+      setShifts(cached.shifts);
+      setSelectedShiftId((prev) =>
+        prev && cached.shifts.some((r) => r.id === prev) ? prev : null,
+      );
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const qs = new URLSearchParams();
       qs.set('status', tab);
@@ -174,14 +199,35 @@ export default function SpaShiftsReviewPage() {
       const res = await fetch(`/api/v1/spa/shifts?${qs.toString()}`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'Unable to load Spa shifts');
-      setLocations(Array.isArray(json.locations) ? json.locations : []);
-      if (json.summary) setSummary(json.summary);
-      setCanApprove(Boolean(json.canApprove));
+      const nextLocations: Array<{ id: string; name: string }> = Array.isArray(json.locations)
+        ? json.locations
+        : [];
+      const nextSummary: ShiftSummary = json.summary ?? {
+        openCount: 0,
+        pendingReviewCount: 0,
+        varianceCount: 0,
+        approvedCount: 0,
+        reconciledCount: 0,
+        totalCashExpected: 0,
+        totalNetVariance: 0,
+      };
+      const nextCanApprove = Boolean(json.canApprove);
       const rows = Array.isArray(json.shifts) ? (json.shifts as SpaShiftRow[]) : [];
+      setLocations(nextLocations);
+      if (json.summary) setSummary(nextSummary);
+      setCanApprove(nextCanApprove);
       setShifts(rows);
       setSelectedShiftId((prev) => (prev && rows.some((r) => r.id === prev) ? prev : null));
+      setSpaViewCache<ShiftsCache>(cacheKey, {
+        locations: nextLocations,
+        summary: nextSummary,
+        canApprove: nextCanApprove,
+        shifts: rows,
+      });
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to load Spa shifts');
+      if (!silent && !cached) {
+        toast.error(err?.message || 'Unable to load Spa shifts');
+      }
     } finally {
       setLoading(false);
     }
@@ -349,10 +395,9 @@ export default function SpaShiftsReviewPage() {
 
       {/* Table */}
       <div className={`${spaCardClass} overflow-hidden`}>
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Loading Spa shifts…
+        {loading && shifts.length === 0 ? (
+          <div className="p-4">
+            <SpaContentSkeleton variant="table" rows={6} />
           </div>
         ) : filteredShifts.length === 0 ? (
           <SpaEmptyState

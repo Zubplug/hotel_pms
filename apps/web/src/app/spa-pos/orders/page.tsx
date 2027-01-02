@@ -42,6 +42,9 @@ import type {
   PosPropertyInfo,
   RecentOrderRow,
 } from '@/components/spa/pos/types';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type OrderTab = 'ALL' | 'DELIVERY' | 'PICKUP' | 'UNPAID' | 'PARTIAL' | 'HELD' | 'COMPLETED' | 'REFUNDED';
 
@@ -106,27 +109,68 @@ export default function SpaPosOrdersPage() {
     }
   }, []);
 
-  const loadOrders = useCallback(async () => {
-    setLoading(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+
+  const loadOrders = useCallback(async (silent = false) => {
+    const cacheKey = 'spa_pos_orders';
+    type OrdersCache = {
+      locationId: string;
+      locationName: string;
+      property: PosPropertyInfo | null;
+      shiftOpen: boolean;
+      orders: RecentOrderRow[];
+    };
+    const cached = !silent ? getSpaViewCache<OrdersCache>(cacheKey) : null;
+    if (cached) {
+      setLocationId(cached.locationId);
+      setLocationName(cached.locationName);
+      setProperty(cached.property);
+      setShiftOpen(cached.shiftOpen);
+      setOrders(cached.orders);
+      loadHeld(cached.locationId);
+      setHasLoaded(true);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
       const [res, shiftRes] = await Promise.all([
         provider.spa.getPosWorkspace({}),
         provider.spa.getShiftOverview({}).catch(() => ({ data: null, error: null })),
       ]);
-      if (res.error) toast.error(res.error);
+      if (res.error) {
+        if (!silent && !cached) toast.error(res.error);
+        return;
+      }
       const ws = res.data ?? {};
       const locId = ws.location?.id || '';
-      setLocationId(locId);
-      setLocationName(ws.location?.name || 'Spa Terminal');
-      setProperty(ws.property ?? null);
-      setOrders(Array.isArray(ws.recentOrders) ? ws.recentOrders : []);
+      const locName = ws.location?.name || 'Spa Terminal';
+      const prop = ws.property ?? null;
+      const nextOrders = Array.isArray(ws.recentOrders) ? ws.recentOrders : [];
       const activeShift = shiftRes?.data?.activeShift;
-      setShiftOpen(Boolean(activeShift && String(activeShift.status || '').toUpperCase() === 'OPEN'));
+      const nextShiftOpen = Boolean(
+        activeShift && String(activeShift.status || '').toUpperCase() === 'OPEN',
+      );
+      setLocationId(locId);
+      setLocationName(locName);
+      setProperty(prop);
+      setOrders(nextOrders);
+      setShiftOpen(nextShiftOpen);
       loadHeld(locId);
+      setHasLoaded(true);
+      setSpaViewCache<OrdersCache>(cacheKey, {
+        locationId: locId,
+        locationName: locName,
+        property: prop,
+        shiftOpen: nextShiftOpen,
+        orders: nextOrders,
+      });
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [provider.spa, loadHeld]);
+
+  useSpaPageLoading(loading && !hasLoaded);
 
   useEffect(() => {
     void loadOrders();
@@ -233,7 +277,7 @@ export default function SpaPosOrdersPage() {
     }
     toast.success('Balance payment recorded');
     setSettleOrder(null);
-    await loadOrders();
+    await loadOrders(true);
   };
 
   const openRefund = (o: RecentOrderRow) => {
@@ -266,7 +310,7 @@ export default function SpaPosOrdersPage() {
     }
     toast.success(refundMode === 'VOID' ? 'Transaction voided' : 'Refund recorded');
     setRefundOrder(null);
-    await loadOrders();
+    await loadOrders(true);
   };
 
   const tabs: Array<{ id: OrderTab; label: string; count?: number }> = [
@@ -433,7 +477,9 @@ export default function SpaPosOrdersPage() {
         </SpaSectionCard>
       ) : (
         <SpaSectionCard title={`Transactions (${filteredOrders.length})`} icon={Receipt}>
-          {filteredOrders.length === 0 ? (
+          {loading && !hasLoaded ? (
+            <SpaContentSkeleton variant="table" rows={6} />
+          ) : filteredOrders.length === 0 ? (
             <SpaEmptyState
               compact
               icon={Receipt}

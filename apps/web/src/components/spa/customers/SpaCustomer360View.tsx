@@ -31,6 +31,18 @@ import {
 } from '@/components/spa/admin/SpaAdminPrimitives';
 import { PosWalkInGuestModal } from '@/components/spa/pos/PosWalkInGuestModal';
 import { SpaQuickBookingModal } from '@/components/spa/SpaQuickBookingModal';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type Customer360Cache = {
+  customers: CustomerRow[];
+  appointments: any[];
+  orders: any[];
+  nairaPerPoint: number;
+  memberships: any[];
+  giftCards: any[];
+};
 
 type CustomerRow = {
   id: string;
@@ -129,17 +141,38 @@ export function SpaCustomer360View({
   const [registerOpen, setRegisterOpen] = useState(false);
   const [bookingCustomer, setBookingCustomer] = useState<CustomerRow | null>(null);
 
+  const hasData = customers.length > 0;
+  useSpaPageLoading(loading && !hasData);
+
   const loadDirectory = useCallback(
-    async (searchTerm = '') => {
-      setLoading(true);
+    async (searchTerm = '', silent = false) => {
+      const normalizedSearch = searchTerm.trim();
+      const cacheKey = `spa_customer360_${mode}_${normalizedSearch.toLowerCase()}`;
+      const cached = getSpaViewCache<Customer360Cache>(cacheKey);
+      if (cached && !silent) {
+        setCustomers(cached.customers);
+        setAppointments(cached.appointments);
+        setOrders(cached.orders);
+        setNairaPerPoint(cached.nairaPerPoint);
+        setMemberships(cached.memberships);
+        setGiftCards(cached.giftCards);
+        setSelectedId((prev) =>
+          prev && cached.customers.some((c) => c.id === prev)
+            ? prev
+            : cached.customers[0]?.id ?? null,
+        );
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       try {
         const [guestRes, wsRes, memRes, gcRes] = await Promise.all([
-          provider.spa.searchCustomers(searchTerm.trim()),
+          provider.spa.searchCustomers(normalizedSearch),
           provider.spa.getPosWorkspace({}).catch(() => ({ data: null, error: null })),
           provider.spa.getMemberships({}).catch(() => ({ data: null, error: null })),
           provider.spa.getGiftCards().catch(() => ({ data: null, error: null })),
         ]);
-        if (guestRes.error) {
+        if (guestRes.error && !silent && !cached) {
           toast.error(guestRes.error);
         }
         const list = Array.isArray(guestRes.data?.customers)
@@ -148,14 +181,21 @@ export function SpaCustomer360View({
         setCustomers(list);
 
         const ws = wsRes?.data ?? {};
-        setAppointments(Array.isArray(ws.appointments) ? ws.appointments : []);
-        setOrders(Array.isArray(ws.recentOrders) ? ws.recentOrders : []);
+        const nextAppointments = Array.isArray(ws.appointments) ? ws.appointments : [];
+        const nextOrders = Array.isArray(ws.recentOrders) ? ws.recentOrders : [];
+        const nextNairaPerPoint =
+          ws.loyaltyProgram?.nairaPerPoint != null
+            ? Number(ws.loyaltyProgram.nairaPerPoint) || 10
+            : 10;
+        setAppointments(nextAppointments);
+        setOrders(nextOrders);
         if (ws.loyaltyProgram?.nairaPerPoint != null) {
-          setNairaPerPoint(Number(ws.loyaltyProgram.nairaPerPoint) || 10);
+          setNairaPerPoint(nextNairaPerPoint);
         }
 
         const memData = memRes?.data ?? {};
-        setMemberships(Array.isArray(memData.memberships) ? memData.memberships : []);
+        const nextMemberships = Array.isArray(memData.memberships) ? memData.memberships : [];
+        setMemberships(nextMemberships);
 
         const gcData = gcRes?.data;
         const gcList = Array.isArray(gcData)
@@ -167,6 +207,17 @@ export function SpaCustomer360View({
               : [];
         setGiftCards(gcList);
 
+        if (!guestRes.error) {
+          setSpaViewCache<Customer360Cache>(cacheKey, {
+            customers: list,
+            appointments: nextAppointments,
+            orders: nextOrders,
+            nairaPerPoint: nextNairaPerPoint,
+            memberships: nextMemberships,
+            giftCards: gcList,
+          });
+        }
+
         if (list.length > 0) {
           setSelectedId((prev) => (prev && list.some((c) => c.id === prev) ? prev : list[0].id));
         } else {
@@ -176,7 +227,7 @@ export function SpaCustomer360View({
         setLoading(false);
       }
     },
-    [provider.spa],
+    [mode, provider.spa],
   );
 
   useEffect(() => {
@@ -762,12 +813,8 @@ export function SpaCustomer360View({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(320px,380px)_1fr]">
         {/* Client List */}
         <div className="space-y-2 lg:max-h-[680px] lg:overflow-y-auto lg:pr-1">
-          {loading ? (
-            <div className="space-y-2">
-              {[1, 2, 3, 4].map((n) => (
-                <div key={n} className="h-20 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1726]/60" />
-              ))}
-            </div>
+          {loading && !hasData ? (
+            <SpaContentSkeleton variant="table" rows={5} />
           ) : filteredCustomers.length === 0 ? (
             <SpaEmptyState
               compact

@@ -20,6 +20,9 @@ import {
   therapistStatusBadge,
   therapistStatusLabel,
 } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 type ViewMode = 'day' | 'week' | 'month' | 'agenda';
 
@@ -98,8 +101,17 @@ export default function SpaTherapistSchedulePage() {
 
   const range = useMemo(() => getRangeForView(anchor, view), [anchor, view]);
 
-  const loadSchedule = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && !data);
+
+  const loadSchedule = useCallback(async (silent = false) => {
+    const cacheKey = `spa_therapist_schedule_${view}_${dateKey(range.from)}_${dateKey(range.to)}`;
+    const cached = !silent ? getSpaViewCache<SchedulePayload>(cacheKey) : null;
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const qs = new URLSearchParams({
@@ -111,17 +123,23 @@ export default function SpaTherapistSchedulePage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error || 'Unable to load schedule.');
-        setData(null);
+        if (!silent && !cached) {
+          setError(body?.error || 'Unable to load schedule.');
+          setData(null);
+        }
       } else {
-        setData(body as SchedulePayload);
+        const next = body as SchedulePayload;
+        setData(next);
+        setSpaViewCache(cacheKey, next);
       }
     } catch {
-      setError('Network error while loading your schedule.');
+      if (!silent && !cached) {
+        setError('Network error while loading your schedule.');
+      }
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
-  }, [range.from, range.to]);
+  }, [range.from, range.to, view]);
 
   useEffect(() => {
     void loadSchedule();
@@ -293,8 +311,8 @@ export default function SpaTherapistSchedulePage() {
         </section>
       )}
 
-      {loading ? (
-        <div className="h-80 animate-pulse rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
+      {loading && !data ? (
+        <SpaContentSkeleton variant="calendar" />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           <AlertCircle className="mx-auto mb-2 h-6 w-6 text-rose-300" />

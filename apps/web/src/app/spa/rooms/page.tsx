@@ -1,6 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   Armchair,
   Check,
@@ -126,18 +129,30 @@ export default function SpaRoomsPage() {
   });
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    const cached = getSpaViewCache<any>('spa_catalog_resources');
+    if (cached) {
+      setLocationId(cached.defaultLocationId || '');
+      setRooms(cached.rooms ?? []);
+      setEquipment(cached.equipment ?? []);
+      setResources(cached.resources ?? []);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     const res = await provider.spa.getCatalogAndResources();
     if (res.error) {
-      toast.error(res.error);
+      if (!cached) toast.error(res.error);
     } else if (res.data) {
       setLocationId(res.data.defaultLocationId || '');
       setRooms(res.data.rooms ?? []);
       setEquipment(res.data.equipment ?? []);
       setResources(res.data.resources ?? []);
+      setSpaViewCache('spa_catalog_resources', res.data);
     }
     setLoading(false);
   }, [provider]);
+
+  useSpaPageLoading(loading && rooms.length === 0 && resources.length === 0);
 
   useEffect(() => {
     void loadData();

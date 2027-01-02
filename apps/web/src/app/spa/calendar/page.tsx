@@ -3,6 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   Activity,
   Bell,
@@ -210,7 +213,14 @@ export default function SpaCalendarPage() {
 
   const loadSnapshot = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cacheKey = `spa_calendar:${dateStr}:${selectedLocationId || 'default'}`;
+      const cached = !silent ? getSpaViewCache<SpaSnapshotPayload>(cacheKey) : null;
+      if (cached) {
+        setSnapshot(cached);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
       const res = await provider.spa.getSnapshot({
         spaLocationId: selectedLocationId || null,
         date: dateStr,
@@ -220,6 +230,7 @@ export default function SpaCalendarPage() {
       } else if (res.data) {
         const data = res.data as SpaSnapshotPayload;
         setSnapshot(data);
+        setSpaViewCache(cacheKey, data);
         if (!selectedLocationId && data.defaultLocationId) {
           setSelectedLocationId(data.defaultLocationId);
         }
@@ -232,6 +243,8 @@ export default function SpaCalendarPage() {
     },
     [provider, selectedLocationId, dateStr, activeAppointment],
   );
+
+  useSpaPageLoading(loading && !snapshot);
 
   useEffect(() => {
     void loadSnapshot();
@@ -1066,10 +1079,8 @@ export default function SpaCalendarPage() {
       )}
 
       {/* Main Schedule Body */}
-      {loading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-white/[0.07] bg-[#0c1624]/70 text-sm text-slate-400">
-          Loading Spa schedule…
-        </div>
+      {loading && !snapshot ? (
+        <SpaContentSkeleton variant="calendar" />
       ) : viewMode === 'LIST' ? (
         <div className="overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0c1624]">
           <table className="w-full min-w-[780px] text-left text-xs">

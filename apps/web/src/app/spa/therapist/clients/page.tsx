@@ -4,6 +4,14 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ArrowRight, RefreshCw, Search, Users } from 'lucide-react';
 import { formatDateShort } from '@/components/spa/therapist/therapist-ui';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
+
+type ClientsCachePayload = {
+  clients: ClientSummary[];
+  linked: boolean;
+};
 
 type ClientSummary = {
   clientKey: string;
@@ -26,22 +34,38 @@ export default function SpaTherapistClientsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadClients = useCallback(async () => {
-    setLoading(true);
+  useSpaPageLoading(loading && clients.length === 0);
+
+  const loadClients = useCallback(async (silent = false) => {
+    const cacheKey = `spa_therapist_clients_${search.trim().toLowerCase()}`;
+    const cached = !silent ? getSpaViewCache<ClientsCachePayload>(cacheKey) : null;
+    if (cached) {
+      setClients(cached.clients);
+      setLinked(cached.linked);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
       const res = await fetch(`/api/v1/spa/therapist/clients${qs}`, { cache: 'no-store' });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) setError(body?.error || 'Unable to load clients.');
-      else {
-        setClients(body.clients || []);
-        setLinked(body.linked !== false);
+      if (!res.ok) {
+        if (!silent && !cached) setError(body?.error || 'Unable to load clients.');
+      } else {
+        const next: ClientsCachePayload = {
+          clients: body.clients || [],
+          linked: body.linked !== false,
+        };
+        setClients(next.clients);
+        setLinked(next.linked);
+        setSpaViewCache(cacheKey, next);
       }
     } catch {
-      setError('Network error while loading clients.');
+      if (!silent && !cached) setError('Network error while loading clients.');
     } finally {
-      setLoading(false);
+      if (!silent && !cached) setLoading(false);
     }
   }, [search]);
 
@@ -88,12 +112,8 @@ export default function SpaTherapistClientsPage() {
         </div>
       )}
 
-      {loading ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          ))}
-        </div>
+      {loading && clients.length === 0 ? (
+        <SpaContentSkeleton variant="cards" rows={6} />
       ) : error ? (
         <div className="rounded-2xl border border-rose-400/25 bg-rose-500/10 p-6 text-center text-sm text-rose-200">
           <AlertCircle className="mx-auto mb-2 h-6 w-6 text-rose-300" />

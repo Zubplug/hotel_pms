@@ -78,6 +78,9 @@ import type {
   SplitPaymentLeg,
   UnpaidAppointmentRow,
 } from './types';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 const DEFAULT_METRICS: PosMetrics = {
   todaySales: 0,
@@ -327,27 +330,98 @@ export default function SpaPosPage() {
     }
   }, [provider]);
 
+  const hasCatalogData =
+    services.length > 0 || retailProducts.length > 0 || appointments.length > 0 || recentOrders.length > 0;
+  useSpaPageLoading(loading && !hasCatalogData);
+
   const loadWorkspace = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cacheKey = `spa_pos_register_${locationId || 'default'}`;
+      type RegisterCachePayload = {
+        operatingMode: 'STANDALONE' | 'HOTEL_INTEGRATED';
+        property: PosPropertyInfo | null;
+        locationId: string;
+        locationName: string;
+        services: PosServiceRow[];
+        retailProducts: PosRetailRow[];
+        therapists: PosTherapistRow[];
+        appointments: UnpaidAppointmentRow[];
+        recentOrders: RecentOrderRow[];
+        vouchers: PromoVoucherRow[];
+        packages: PosPackageTemplateRow[];
+        membershipPlans: PosMembershipPlanRow[];
+        activePackagePurchases: Array<{
+          id: string;
+          packageCode: string;
+          customerName: string;
+          remainingCredits: number;
+          totalCredits: number;
+          spaPackage?: { name: string };
+        }>;
+        activeMemberships: Array<{
+          id: string;
+          membershipNumber: string;
+          customerName: string;
+          remainingCycleCredits: number;
+          totalCycleCredits: number;
+          plan?: { name: string };
+        }>;
+        metrics: PosMetrics | null;
+        loyaltyProgram: SpaLoyaltyProgramSummary | null;
+      };
+
+      const cached = !silent ? getSpaViewCache<RegisterCachePayload>(cacheKey) : null;
+      if (cached) {
+        setOperatingMode(cached.operatingMode);
+        if (cached.property) setProperty(cached.property);
+        if (cached.locationId && !locationId) setLocationId(cached.locationId);
+        if (cached.locationName) setLocationName(cached.locationName);
+        setServices(cached.services);
+        setRetailProducts(cached.retailProducts);
+        setTherapists(cached.therapists);
+        setAppointments(cached.appointments);
+        setRecentOrders(cached.recentOrders);
+        setVouchers(cached.vouchers);
+        if (cached.packages.length) setPackages(cached.packages);
+        if (cached.membershipPlans.length) setMembershipPlans(cached.membershipPlans);
+        setActivePackagePurchases(cached.activePackagePurchases);
+        setActiveMemberships(cached.activeMemberships);
+        if (cached.metrics) setMetrics(cached.metrics);
+        if (cached.loyaltyProgram) setLoyaltyProgram(cached.loyaltyProgram);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
+
       const [res, mbrRes] = await Promise.all([
         provider.spa.getPosWorkspace({ spaLocationId: locationId || null }),
         provider.spa.getMemberships({ spaLocationId: locationId || null }),
       ]);
+      const nextActivePkg = mbrRes.data
+        ? (mbrRes.data.packagePurchases ?? []).filter((p: any) => p.status === 'ACTIVE' && p.remainingCredits > 0)
+        : (cached?.activePackagePurchases ?? []);
+      const nextActiveMbr = mbrRes.data
+        ? (mbrRes.data.memberships ?? []).filter((m: any) => m.status === 'ACTIVE' && m.remainingCycleCredits > 0)
+        : (cached?.activeMemberships ?? []);
       if (mbrRes.data) {
-        setActivePackagePurchases(
-          (mbrRes.data.packagePurchases ?? []).filter((p: any) => p.status === 'ACTIVE' && p.remainingCredits > 0),
-        );
-        setActiveMemberships(
-          (mbrRes.data.memberships ?? []).filter((m: any) => m.status === 'ACTIVE' && m.remainingCycleCredits > 0),
-        );
+        setActivePackagePurchases(nextActivePkg);
+        setActiveMemberships(nextActiveMbr);
         if (mbrRes.data.packages?.length) setPackages(mbrRes.data.packages);
         if (mbrRes.data.plans?.length) setMembershipPlans(mbrRes.data.plans);
       }
       if (res.error) {
-        toast.error(res.error);
+        if (!silent && !cached) toast.error(res.error);
       } else if (res.data) {
         const d = res.data;
+        const resolvedLocId = d.location?.id || locationId || '';
+        const resolvedLocName = d.location?.name || '';
+        const nextPackages = d.packages?.length
+          ? d.packages
+          : (mbrRes.data?.packages ?? cached?.packages ?? []);
+        const nextPlans = d.membershipPlans?.length
+          ? d.membershipPlans
+          : (mbrRes.data?.plans ?? cached?.membershipPlans ?? []);
+
         setOperatingMode(d.operatingMode || 'STANDALONE');
         if (d.property) setProperty(d.property);
         if (d.location?.id && !locationId) setLocationId(d.location.id);
@@ -362,6 +436,30 @@ export default function SpaPosPage() {
         if (d.membershipPlans?.length) setMembershipPlans(d.membershipPlans);
         if (d.posMetrics) setMetrics(d.posMetrics);
         if (d.loyaltyProgram) setLoyaltyProgram(d.loyaltyProgram);
+
+        const cachePayload: RegisterCachePayload = {
+          operatingMode: d.operatingMode || 'STANDALONE',
+          property: d.property ?? null,
+          locationId: resolvedLocId,
+          locationName: resolvedLocName,
+          services: d.services ?? [],
+          retailProducts: d.retailProducts ?? [],
+          therapists: d.therapists ?? [],
+          appointments: d.appointments ?? [],
+          recentOrders: d.recentOrders ?? [],
+          vouchers: d.vouchers ?? [],
+          packages: nextPackages,
+          membershipPlans: nextPlans,
+          activePackagePurchases: nextActivePkg,
+          activeMemberships: nextActiveMbr,
+          metrics: d.posMetrics ?? null,
+          loyaltyProgram: d.loyaltyProgram ?? null,
+        };
+        setSpaViewCache(cacheKey, cachePayload);
+        if (resolvedLocId && resolvedLocId !== locationId) {
+          setSpaViewCache(`spa_pos_register_${resolvedLocId}`, cachePayload);
+        }
+
         void loadShiftBadge(d.location?.id || locationId || undefined);
 
         if (typeof window !== 'undefined') {
@@ -1719,11 +1817,7 @@ export default function SpaPosPage() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div key={n} className="h-52 rounded-2xl border border-white/[0.06] bg-[#0c1726]/70 animate-pulse" />
-              ))}
-            </div>
+            <SpaContentSkeleton variant="cards" rows={6} />
           ) : section === 'DASHBOARD' ? (
             <PosDashboardPanel
               metrics={metrics}

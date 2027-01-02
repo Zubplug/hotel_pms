@@ -38,6 +38,9 @@ import {
   useLiveMinuteTick,
   WaitTimeBadge,
 } from '@/components/spa/workspaces/LiveRoomTimersStrip';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 
 function initials(name?: string | null): string {
   if (!name) return '?';
@@ -81,22 +84,41 @@ export default function SpaReceptionDashboardPage() {
   const [queueSearch, setQueueSearch] = useState('');
   const nowMs = useLiveMinuteTick(30_000);
 
-  const loadSnapshot = useCallback(async () => {
-    setLoading(true);
+  const loadSnapshot = useCallback(async (silent = false) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const cacheKey = `spa_desk_snapshot_${today}`;
+    const cached = !silent ? getSpaViewCache<SpaSnapshotPayload>(cacheKey) : null;
+    if (cached) {
+      setSnapshot(cached);
+      if (cached.locations?.[0]?.name) setBranchName(cached.locations[0].name);
+      setAppointments(Array.isArray(cached.appointments) ? cached.appointments : []);
+      setTherapists(Array.isArray(cached.therapists) ? cached.therapists : []);
+      setRooms(Array.isArray(cached.rooms) ? cached.rooms : []);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
     try {
-      const today = new Date().toISOString().slice(0, 10);
       const res = await provider.spa.getSnapshot({ date: today });
-      if (res.error) toast.error(res.error);
+      if (res.error) {
+        if (!silent && !cached) toast.error(res.error);
+        return;
+      }
       const snap = (res.data ?? {}) as SpaSnapshotPayload;
       setSnapshot(res.data ? snap : null);
       if (snap.locations?.[0]?.name) setBranchName(snap.locations[0].name);
       setAppointments(Array.isArray(snap.appointments) ? snap.appointments : []);
       setTherapists(Array.isArray(snap.therapists) ? snap.therapists : []);
       setRooms(Array.isArray(snap.rooms) ? snap.rooms : []);
+      if (res.data) {
+        setSpaViewCache(cacheKey, snap);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [provider.spa]);
+
+  useSpaPageLoading(loading && !snapshot);
 
   useEffect(() => {
     void loadSnapshot();
@@ -191,7 +213,7 @@ export default function SpaReceptionDashboardPage() {
       return;
     }
     toast.success('Guest checked in and added to live queue');
-    await loadSnapshot();
+    await loadSnapshot(true);
   };
 
   const pipelineStages = [
@@ -204,6 +226,14 @@ export default function SpaReceptionDashboardPage() {
     1,
     pipelineStages.reduce((s, st) => s + st.count, 0),
   );
+
+  if (loading && !snapshot) {
+    return (
+      <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
+        <SpaContentSkeleton variant="dashboard" />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1440px] space-y-5 overflow-x-hidden">
@@ -640,7 +670,7 @@ export default function SpaReceptionDashboardPage() {
       <SpaQuickBookingModal
         open={bookingOpen}
         onClose={() => setBookingOpen(false)}
-        onBooked={() => void loadSnapshot()}
+        onBooked={() => void loadSnapshot(true)}
         initialSource={bookingSource}
         canAccessPos={access.canAccessPos}
         snapshot={snapshot}
@@ -649,7 +679,7 @@ export default function SpaReceptionDashboardPage() {
       <PosWalkInGuestModal
         open={walkInOpen}
         onClose={() => setWalkInOpen(false)}
-        onCreated={() => void loadSnapshot()}
+        onCreated={() => void loadSnapshot(true)}
       />
     </div>
   );

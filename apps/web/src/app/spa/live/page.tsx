@@ -2,6 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { SpaContentSkeleton } from '@/components/spa/SpaContentSkeleton';
+import { useSpaPageLoading } from '@/components/spa/SpaRouteLoadingGate';
+import { getSpaViewCache, setSpaViewCache } from '@/lib/spa/spa-view-cache';
 import {
   Activity,
   AlertTriangle,
@@ -74,31 +77,48 @@ export default function SpaLiveOperationsPage() {
 
   const loadSnapshot = useCallback(
     async (silent = false) => {
-      if (!silent) setLoading(true);
+      const cacheKey = `spa_live:${todayStr}`;
+      const cached = !silent
+        ? getSpaViewCache<{ snapshot: SpaSnapshotPayload; liveConsults: LiveConsultRow[] }>(cacheKey)
+        : null;
+      if (cached) {
+        setSnapshot(cached.snapshot);
+        setLiveConsults(cached.liveConsults);
+        setLoading(false);
+      } else if (!silent) {
+        setLoading(true);
+      }
+      let nextSnap: SpaSnapshotPayload | null = cached?.snapshot ?? null;
+      let nextConsults: LiveConsultRow[] = cached?.liveConsults ?? [];
       const res = await provider.spa.getSnapshot({ date: todayStr });
       if (res.error) {
-        toast.error(res.error);
+        if (!cached) toast.error(res.error);
       } else if (res.data) {
-        setSnapshot(res.data as SpaSnapshotPayload);
+        nextSnap = res.data as SpaSnapshotPayload;
+        setSnapshot(nextSnap);
       }
       if (!isDesktop) {
         try {
           const cRes = await provider.spa.mutateSetup('consultations', 'GET');
           if (!cRes.error && cRes.data) {
-            setLiveConsults(
-              ((cRes.data.rooms || []) as LiveConsultRow[]).filter(
-                (r) => r.status === 'WAITING' || r.status === 'ACTIVE',
-              ),
+            nextConsults = ((cRes.data.rooms || []) as LiveConsultRow[]).filter(
+              (r) => r.status === 'WAITING' || r.status === 'ACTIVE',
             );
+            setLiveConsults(nextConsults);
           }
         } catch {
           // non-fatal
         }
       }
+      if (nextSnap) {
+        setSpaViewCache(cacheKey, { snapshot: nextSnap, liveConsults: nextConsults });
+      }
       if (!silent) setLoading(false);
     },
     [provider, todayStr, isDesktop],
   );
+
+  useSpaPageLoading(loading && !snapshot);
 
   useEffect(() => {
     void loadSnapshot();
@@ -260,12 +280,8 @@ export default function SpaLiveOperationsPage() {
         </section>
       )}
 
-      {loading ? (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-3 animate-pulse">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-72 rounded-2xl border border-white/[0.06] bg-[#0c1624]" />
-          ))}
-        </div>
+      {loading && !snapshot ? (
+        <SpaContentSkeleton variant="cards" rows={3} />
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
           {/* Column 1: Waiting / Checked-In */}
